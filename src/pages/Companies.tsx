@@ -34,9 +34,19 @@ export default function CompaniesPage() {
   const [cSettings, setCSettings] = useState('{}');
   const [cExpires, setCExpires] = useState<any>('');
 
+  const [settingsError, setSettingsError] = useState<string | null>(null);
+
+  const validateSettings = (value: string): string | null => {
+    if (!value.trim()) return null;
+    try { JSON.parse(value); return null; } catch { return 'Settings must be valid JSON (e.g. {} or {"key":"value"})'; }
+  };
+
   const createCompany = async () => {
     setBusy(true);
+    setSettingsError(null);
     try {
+      const err = validateSettings(cSettings);
+      if (err) { setSettingsError(err); setBusy(false); return; }
       let settings: any = {};
       try { settings = JSON.parse(cSettings || '{}'); } catch { throw new Error('Settings must be valid JSON'); }
       const body: any = { name: cName, display_name: cDisplay || undefined, billing_email: cEmail || undefined, plan: cPlan, settings };
@@ -123,6 +133,7 @@ export default function CompaniesPage() {
           <TextField label="Expires in (days)" type="number" value={cExpires} onChange={setCExpires} />
         </div>
         <JsonField label="Settings" rows={3} value={cSettings} onChange={setCSettings} />
+        {settingsError && <div className="alert error mb">{settingsError}</div>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn" onClick={() => setCreateOpen(false)}>Cancel</button>
           <button className="btn primary" disabled={busy || !cName} onClick={createCompany}>{busy ? <span className="spinner" /> : 'Create company'}</button>

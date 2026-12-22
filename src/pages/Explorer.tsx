@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useAuth, tierLabel } from '../auth/session';
 import { PageHeader, EndpointRunner, TextField, SelectField, BoolField, Card } from '../components/ui';
 import { ENDPOINTS, type Role } from '../api/endpoints';
@@ -7,13 +7,46 @@ import { SECTION_META } from './Toolkit';
 const SECTIONS = Array.from(new Set(ENDPOINTS.map((e) => e.section))).sort();
 const MAX_RENDER = 60;
 
+/** Read explorer filters from the URL hash (#/explorer?q=…&section=…&method=…&all=1)
+ *  so a filtered view can be shared / bookmarked / reloaded. */
+function initialFilters(): { q: string; section: string; method: string; onlyMine: boolean } {
+  try {
+    const qs = window.location.hash.split('?')[1] || '';
+    const p = new URLSearchParams(qs);
+    return {
+      q: p.get('q') || '',
+      section: p.get('section') || '',
+      method: p.get('method') || '',
+      onlyMine: p.get('all') !== '1',
+    };
+  } catch {
+    return { q: '', section: '', method: '', onlyMine: true };
+  }
+}
+
 export default function ExplorerPage() {
   const { session } = useAuth();
-  const [query, setQuery] = useState('');
-  const [section, setSection] = useState('');
-  const [method, setMethod] = useState('');
-  const [onlyMine, setOnlyMine] = useState(true);
+  const init = useMemo(initialFilters, []);
+  const [query, setQuery] = useState(init.q);
+  const [section, setSection] = useState(init.section);
+  const [method, setMethod] = useState(init.method);
+  const [onlyMine, setOnlyMine] = useState(init.onlyMine);
   const [expanded, setExpanded] = useState(MAX_RENDER);
+
+  /** Mirror the current filters into the URL hash (replaceState — no history spam). */
+  const syncUrl = (q: string, sec: string, met: string, mine: boolean) => {
+    try {
+      const p = new URLSearchParams();
+      if (q) p.set('q', q);
+      if (sec) p.set('section', sec);
+      if (met) p.set('method', met);
+      if (!mine) p.set('all', '1');
+      const qs = p.toString();
+      const base = window.location.hash.split('?')[0];
+      const next = qs ? `${base}?${qs}` : base;
+      if (next !== window.location.hash) window.history.replaceState(null, '', next);
+    } catch { /* ignore */ }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -28,6 +61,9 @@ export default function ExplorerPage() {
 
   const visible = filtered.slice(0, expanded);
   const roleBadge = (roles: Role[]): string => roles.map((r) => (r === 'SUPER_ADMIN' ? 'SA' : r === 'COMPANY_ADMIN' ? 'CA' : 'DEV')).join(' · ');
+
+  // Keep the URL in sync with the filters so views are shareable/bookmarkable.
+  useEffect(() => { syncUrl(query, section, method, onlyMine); }, [query, section, method, onlyMine]);
 
   return (
     <div>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { AuthProvider, useAuth } from '../auth/session';
 import { ToastProvider } from '../components/ui';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { DashboardShell } from './Shell';
 import { COMPANY_NAV } from './nav';
 import LoginPage from '../pages/Login';
@@ -60,10 +61,12 @@ function CompanyAdminAppInner() {
 
 export default function CompanyAdminApp() {
   return (
-    <AuthProvider>
-      <ToastProvider>
-        <CompanyAdminAppInner />
-      </ToastProvider>
-    </AuthProvider>
+    <ErrorBoundary label="Company Admin console">
+      <AuthProvider>
+        <ToastProvider>
+          <CompanyAdminAppInner />
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

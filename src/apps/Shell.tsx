@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth, tierLabel } from '../auth/session';
-import { api } from '../api/client';
+import { api, maskKey } from '../api/client';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import type { NavItem } from './nav';
 
 export type ConsoleVariant = 'super' | 'company';
@@ -215,8 +216,8 @@ export function DashboardShell({ variant, navItems, crossLink, modeBadge, render
             </span>
             <span className={`badge ${isSuper ? 'purple' : 'cyan'}`}>{isSuper ? 'PLATFORM CONSOLE' : 'COMPANY CONSOLE'}</span>
           </div>
-          {session.companyId && <div className="mono" title={session.companyId}>company {session.companyId.slice(0, 14)}…</div>}
-          {session.keyId && <div className="mono" title={session.keyId}>key {session.keyId.slice(0, 14)}…</div>}
+          {session.companyId && <div className="mono" title={session.companyId}>company {maskKey(session.companyId, 10, 4)}</div>}
+          {session.keyId && <div className="mono" title={session.keyId}>key {maskKey(session.keyId, 10, 4)}</div>}
           {crossLink && (
             <a className="btn sm mt" style={{ display: 'inline-flex', width: '100%', marginTop: 10, color: '#fff', borderColor: 'rgba(255,255,255,.35)', background: 'rgba(255,255,255,.06)' }} href={crossLink.href}>
               {crossLink.label}
@@ -237,7 +238,11 @@ export function DashboardShell({ variant, navItems, crossLink, modeBadge, render
           <ThemeToggle />
           <button className="btn sm ghost" onClick={logout}>Sign out</button>
         </header>
-        <main className="content">{renderPage(effectiveRoute)}</main>
+        <main className="content">
+          <ErrorBoundary label={current?.label || 'dashboard page'}>
+            {renderPage(effectiveRoute)}
+          </ErrorBoundary>
+        </main>
         <footer className="small muted" style={{ padding: '0 22px 18px', textAlign: 'center' }}>
           QIROVA {isSuper ? 'Super Admin' : 'Company Admin'} Console · Quantum Intelligence for Resilient Operations, Vulnerability &amp; Assurance · Gateway authenticated by PQC key (X-API-Key)
         </footer>

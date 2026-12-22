@@ -1,11 +1,14 @@
 // Regenerates src/api/endpoints.ts from the LIVE gateway OpenAPI spec.
 // Usage: npm run gen:endpoints   (backend must be reachable; override with
-// VITE_BACKEND_URL or BACKEND_URL env var). Default: http://192.168.1.43:8000
-import { writeFileSync, mkdirSync } from 'node:fs';
+// VITE_BACKEND_URL or BACKEND_URL env var). Default comes from src/api/config.ts.
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const base = (process.env.BACKEND_URL || process.env.VITE_BACKEND_URL || 'http://192.168.1.43:8000').replace(/\/$/, '');
+const configSrc = readFileSync(new URL('../src/api/config.ts', import.meta.url), 'utf8');
+const defaultMatch = configSrc.match(/'((?:http|https):\/\/[^']+)'/);
+const DEFAULT_ORIGIN = defaultMatch ? defaultMatch[1] : 'http://192.168.1.43:8000';
+const base = (process.env.BACKEND_URL || process.env.VITE_BACKEND_URL || DEFAULT_ORIGIN).replace(/\/$/, '');
 const here = dirname(fileURLToPath(import.meta.url));
 const out = join(here, '..', 'src', 'api', 'endpoints.ts');
 

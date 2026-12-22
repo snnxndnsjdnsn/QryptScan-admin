@@ -1,7 +1,14 @@
 // Verifies every live OpenAPI operation is present in src/api/endpoints.ts.
-const base = (process.env.BACKEND_URL || process.env.VITE_BACKEND_URL || 'http://192.168.1.43:8000').replace(/\/$/, '');
+// Backend origin comes from BACKEND_URL / VITE_BACKEND_URL, falling back to the
+// shared default in src/api/config.ts (single source of truth — see that file).
+import { readFileSync } from 'node:fs';
+
+const configSrc = readFileSync(new URL('../src/api/config.ts', import.meta.url), 'utf8');
+const defaultMatch = configSrc.match(/'((?:http|https):\/\/[^']+)'/);
+const DEFAULT_ORIGIN = defaultMatch ? defaultMatch[1] : 'http://192.168.1.43:8000';
+const base = (process.env.BACKEND_URL || process.env.VITE_BACKEND_URL || DEFAULT_ORIGIN).replace(/\/$/, '');
+
 const spec = await (await fetch(`${base}/openapi.json`)).json();
-const { readFileSync } = await import('node:fs');
 const src = readFileSync(new URL('../src/api/endpoints.ts', import.meta.url), 'utf8');
 
 const live = [];

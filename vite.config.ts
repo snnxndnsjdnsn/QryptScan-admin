@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFileSync } from 'node:fs';
 
 const rootDir = fileURLToPath(new URL('.', import.meta.url));
 
@@ -13,7 +14,11 @@ const rootDir = fileURLToPath(new URL('.', import.meta.url));
 // Serving the dashboard from the Vite dev/preview server and proxying /api
 // (plus health probes) to the gateway avoids CORS entirely.
 // Override the target with VITE_BACKEND_URL, e.g. when the gateway moves.
-const backend = process.env.VITE_BACKEND_URL || 'http://192.168.1.43:8000';
+// The default origin lives in src/api/config.ts (single source of truth).
+const configSrc = readFileSync(resolve(rootDir, 'src/api/config.ts'), 'utf8');
+const defaultMatch = configSrc.match(/'((?:http|https):\/\/[^']+)'/);
+const DEFAULT_ORIGIN = defaultMatch ? defaultMatch[1] : 'http://192.168.1.43:8000';
+const backend = process.env.VITE_BACKEND_URL || DEFAULT_ORIGIN;
 
 const proxy = {
   target: backend,

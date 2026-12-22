@@ -54,10 +54,16 @@ export const SECTION_META: Record<string, { title: string; sub: string }> = {
 export default function ToolkitPage({ section }: { section: string }) {
   const { session } = useAuth();
   const meta = SECTION_META[section] || { title: section, sub: '' };
-  const endpoints = useMemo(
-    () => ENDPOINTS.filter((e) => e.section === section && session && e.roles.includes(session.tier)),
-    [section, session],
-  );
+  const [query, setQuery] = useState('');
+  const endpoints = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return ENDPOINTS.filter((e) => {
+      if (e.section !== section) return false;
+      if (session && !e.roles.includes(session.tier)) return false;
+      if (!q) return true;
+      return `${e.method} ${e.path} ${e.title} ${e.description}`.toLowerCase().includes(q);
+    });
+  }, [section, session, query]);
 
   return (
     <div>
@@ -65,7 +71,21 @@ export default function ToolkitPage({ section }: { section: string }) {
       {section === 'knowledge-llm' && <ChatCard />}
       {section === 'redteam-security' && <HardwareStatusCard />}
       {section === 'compliance' && <ComplianceQuickCard />}
-      {endpoints.length === 0 && <div className="alert warn">No endpoints for your tier in this section.</div>}
+      <Card className="mb">
+        <div className="row spread">
+          <strong className="small">Endpoints in this section</strong>
+          <span className="badge">{endpoints.length}</span>
+        </div>
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Filter by path, title or description…"
+          aria-label="Filter endpoints in this section"
+          style={{ marginTop: 8 }}
+        />
+      </Card>
+      {endpoints.length === 0 && <div className="alert warn">{query ? `No endpoints match “${query}”.` : 'No endpoints for your tier in this section.'}</div>}
       {endpoints.map((ep) => (
         <EndpointRunner key={ep.id} endpoint={ep} />
       ))}

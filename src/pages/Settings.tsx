@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useAuth, tierLabel } from '../auth/session';
-import { getBaseUrl, setBaseUrl, api, getActingCompany, getActingDeveloper } from '../api/client';
+import { getBaseUrl, setBaseUrl, api, getActingCompany, getActingDeveloper, maskKey } from '../api/client';
 import {
   Card, SectionTitle, PageHeader, TextField, JsonView, Loading, ErrorBox,
   useAsync, useToast,
@@ -60,7 +60,7 @@ export default function SettingsPage() {
             <dt>Tier</dt><dd><span className="badge primary">{tierLabel(session.tier)}</span></dd>
             <dt>Company (from key)</dt><dd className="mono">{session.companyId || '— (platform / self scoped)'}</dd>
             <dt>Key ID (from key)</dt><dd className="mono">{session.keyId || '—'}</dd>
-            <dt>Key preview</dt><dd className="mono">{session.key.slice(0, 22)}…{session.key.slice(-6)}</dd>
+            <dt>Key preview</dt><dd className="mono">{maskKey(session.key)}</dd>
           </dl>
         ) : <p className="muted">Not signed in.</p>}
         <button className="btn danger" onClick={logout}>Sign out (clear key from this tab)</button>

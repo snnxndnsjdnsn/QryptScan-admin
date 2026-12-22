@@ -30,30 +30,58 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 /* ---------------- async hook ---------------- */
+/**
+ * Data-fetching hook with built-in race protection.
+ *
+ * Every effect run gets its own AbortController; when deps change (or the
+ * component unmounts) the in-flight request is aborted and its result is
+ * discarded, so rapid filter switching can never let a stale response
+ * overwrite fresh data. Aborts are silent (not surfaced as errors).
+ */
 export function useAsync<T>(fn: () => Promise<T>, deps: unknown[] = []) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  const abortRef = useRef<AbortController | null>(null);
   const reload = useCallback(async () => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
     setLoading(true);
     setError(null);
     try {
       const d = await fnRef.current();
+      if (ac.signal.aborted) return;
       setData(d);
     } catch (e) {
+      if (ac.signal.aborted) return;
+      if (e instanceof DOMException && e.name === 'AbortError') return;
+      if ((e as Error)?.name === 'RequestAbortedError') return;
       setError(e instanceof Error ? e.message : 'Request failed');
     } finally {
-      setLoading(false);
+      if (!ac.signal.aborted) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    void reload();
+    return () => abortRef.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reload]);
   return { data, loading, error, reload, setData };
 }
 
-/** Paginated list helper for bare-array list endpoints (limit/offset, no total in payload). */
+/**
+ * Paginated list helper for bare-array list endpoints (limit/offset, no total in payload).
+ *
+ * Race-protected like `useAsync`: each fetch owns an AbortController; changing
+ * filters or unmounting aborts the in-flight request so stale pages can never
+ * overwrite fresh ones. `hasNext` is a best-effort heuristic (the gateway list
+ * endpoints return bare arrays without a total); prefer the API's `total`
+ * field when one is ever added.
+ */
 export function usePagedList<T = any>(fetcher: (limit: number, offset: number) => Promise<T[]>, deps: unknown[] = [], pageSize = 50) {
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState<T[]>([]);
@@ -61,22 +89,35 @@ export function usePagedList<T = any>(fetcher: (limit: number, offset: number) =
   const [error, setError] = useState<string | null>(null);
   const fetcherRef = useRef(fetcher);
   fetcherRef.current = fetcher;
+  const abortRef = useRef<AbortController | null>(null);
   const reload = useCallback(async () => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
     setLoading(true);
     setError(null);
     try {
       const r = await fetcherRef.current(pageSize, offset);
+      if (ac.signal.aborted) return;
       setItems(Array.isArray(r) ? r : []);
     } catch (e) {
+      if (ac.signal.aborted) return;
       setError(e instanceof Error ? e.message : 'Request failed');
       setItems([]);
     } finally {
-      setLoading(false);
+      if (!ac.signal.aborted) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offset, pageSize, ...deps]);
-  useEffect(() => { setOffset(0); }, deps);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    setOffset(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(() => {
+    void reload();
+    return () => abortRef.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reload]);
   const hasNext = items.length >= pageSize;
   return { items, loading, error, reload, offset, setOffset, hasNext, pageSize };
 }
@@ -112,13 +153,39 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
   return <div className="row"><span className="spinner" /><span className="muted">{label}</span></div>;
 }
 
+/** Structural loading placeholder — keeps layout stable while data loads. */
+export function Skeleton({ rows = 3, className = '' }: { rows?: number; className?: string }) {
+  return (
+    <div className={`skeleton ${className}`} aria-busy="true" aria-label="Loading">
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className={`skeleton-line ${i === 0 ? 'w-60' : i % 2 ? 'w-90' : 'w-75'}`} />
+      ))}
+    </div>
+  );
+}
+
+/** Skeleton variant shaped like a stat card grid. */
+export function SkeletonStats({ count = 4 }: { count?: number }) {
+  return (
+    <div className="grid cols-4 mb" aria-busy="true">
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className="card">
+          <div className="skeleton-line w-60" style={{ marginBottom: 10 }} />
+          <div className="skeleton-line w-40" style={{ height: 26 }} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ErrorBox({ error, onRetry }: { error: string | null; onRetry?: () => void }) {
   if (!error) return null;
+  const is429 = /\b429\b/.test(error) || /too many requests/i.test(error);
   return (
-    <div className="alert error mb" role="alert">
+    <div className={`alert mb ${is429 ? 'warn' : 'error'}`} role="alert">
       <div className="row spread">
         <span>{error}</span>
-        {onRetry && <button className="btn sm" onClick={onRetry}>Retry</button>}
+        {onRetry && <button className="btn sm" onClick={onRetry}>{is429 ? 'Retry soon' : 'Retry'}</button>}
       </div>
     </div>
   );
@@ -208,7 +275,15 @@ export function DataTable({
         </thead>
         <tbody>
           {rows.map((r, i) => (
-            <tr key={rowKey ? rowKey(r, i) : i} className={onRow ? 'clickable' : ''} onClick={onRow ? () => onRow(r) : undefined}>
+            <tr
+              key={rowKey ? rowKey(r, i) : i}
+              className={onRow ? 'clickable' : ''}
+              onClick={onRow ? () => onRow(r) : undefined}
+              onKeyDown={onRow ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onRow(r); } } : undefined}
+              tabIndex={onRow ? 0 : undefined}
+              role={onRow ? 'button' : undefined}
+              aria-label={onRow ? 'Open row details' : undefined}
+            >
               {cols.map((c) => {
                 const v = r?.[c];
                 if (c.toLowerCase().includes('status')) return <td key={c}><StatusBadge status={v} /></td>;

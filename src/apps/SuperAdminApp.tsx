@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { AuthProvider, useAuth, tierLabel } from '../auth/session';
 import { ToastProvider } from '../components/ui';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 import { DashboardShell } from './Shell';
 import { SUPER_NAV } from './nav';
 import LoginPage from '../pages/Login';
@@ -79,10 +80,12 @@ function SuperAdminAppInner() {
 
 export default function SuperAdminApp() {
   return (
-    <AuthProvider>
-      <ToastProvider>
-        <SuperAdminAppInner />
-      </ToastProvider>
-    </AuthProvider>
+    <ErrorBoundary label="Super Admin console">
+      <AuthProvider>
+        <ToastProvider>
+          <SuperAdminAppInner />
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { AuthProvider, useAuth } from './auth/session';
 import { ToastProvider } from './components/ui';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import LoginPage from './pages/Login';
 
 /**
@@ -39,10 +40,12 @@ function LandingInner() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <ToastProvider>
-        <LandingInner />
-      </ToastProvider>
-    </AuthProvider>
+    <ErrorBoundary label="sign-in">
+      <AuthProvider>
+        <ToastProvider>
+          <LandingInner />
+        </ToastProvider>
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

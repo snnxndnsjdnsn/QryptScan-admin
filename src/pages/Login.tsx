@@ -17,7 +17,7 @@ export default function LoginPage() {
   // Super Admin password login: POST /api/v1/auth/login exchanges the bootstrap
   // username/password for a freshly minted Super Admin PQC key (shown once).
   const [mode, setMode] = useState<'password' | 'key'>('password');
-  const [username, setUsername] = useState('QirovaTech@admin');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [generated, setGenerated] = useState<{ apiKey: string; keyId: string | null; expiresAt: string | null; username: string } | null>(null);
@@ -187,7 +187,7 @@ export default function LoginPage() {
               <form onSubmit={submitPassword}>
                 <label className="field">
                   <span>Super Admin username</span>
-                  <input type="text" value={username} autoComplete="username" spellCheck={false} onChange={(e) => setUsername(e.target.value)} />
+                  <input type="text" value={username} autoComplete="username" spellCheck={false} placeholder="e.g. QirovaTech@admin" onChange={(e) => setUsername(e.target.value)} />
                 </label>
                 <label className="field">
                   <span>Password</span>
@@ -277,6 +277,8 @@ export default function LoginPage() {
           That same key also works in the VS Code extension (QIROVA Settings → API Keys).
           Otherwise, a Super Admin issues Company keys (<span className="mono">POST /api/v1/admin/companies/…/keys</span>);
           a Company Admin issues Developer keys. Keys are shown once at issuance — store them safely.
+          <br /><br />
+          <strong>Note:</strong> The default Super Admin username is <span className="mono">QirovaTech@admin</span> (configurable via <span className="mono">ECDAT_SUPER_ADMIN_USERNAME</span> env var).
         </p>
       </div>
     </div>

@@ -3,7 +3,7 @@ import { useAuth } from '../auth/session';
 import { api } from '../api/client';
 import {
   Card, StatCard, SectionTitle, Loading, ErrorBox, JsonView, PageHeader,
-  useAsync, fmtCell,
+  useAsync, fmtCell, Skeleton, SkeletonStats,
 } from '../components/ui';
 import { Bars, Sparkline, Meter, toBars, toSeries } from '../components/charts';
 
@@ -53,20 +53,22 @@ function SuperOverview() {
       <PageHeader title="Platform overview" sub="Super Admin view: every company, developer, key and the whole platform's usage and billing. Use the Acting company selector (top bar) to drill into company-scoped data." />
       <ErrorBox error={global.error || companies.error || usage.error} onRetry={() => { global.reload(); companies.reload(); usage.reload(); billing.reload(); }} />
 
-      {(global.loading || companies.loading) && <Loading />}
-      <div className="grid cols-4 mb">
-        <StatCard label="Total companies" value={g.total_companies} sub={g.active_companies !== undefined ? `${g.active_companies} active` : undefined} />
-        <StatCard label="Total developers" value={g.total_developers} sub={g.active_developers !== undefined ? `${g.active_developers} active` : undefined} />
-        <StatCard label="Total keys" value={g.total_keys} />
-        <StatCard label="Requests today" value={g.requests_today} sub={g.tokens_this_month !== undefined ? `${g.tokens_this_month} tokens this month` : undefined} />
-      </div>
+      {(global.loading || companies.loading) && <SkeletonStats count={4} />}
+      {!global.loading && !companies.loading && (
+        <div className="grid cols-4 mb">
+          <StatCard label="Total companies" value={g.total_companies} sub={g.active_companies !== undefined ? `${g.active_companies} active` : undefined} />
+          <StatCard label="Total developers" value={g.total_developers} sub={g.active_developers !== undefined ? `${g.active_developers} active` : undefined} />
+          <StatCard label="Total keys" value={g.total_keys} />
+          <StatCard label="Requests today" value={g.requests_today} sub={g.tokens_this_month !== undefined ? `${g.tokens_this_month} tokens this month` : undefined} />
+        </div>
+      )}
 
       <div className="grid cols-2 mb">
         <Panel title="Top companies by usage" sub="GET /api/v1/admin/analytics/global · top_companies_by_usage">
-          {companies.loading ? <Loading /> : <Bars data={toBars((global.data as any)?.top_companies_by_usage ?? companies.data)} />}
+          {companies.loading ? <Skeleton rows={4} /> : <Bars data={toBars((global.data as any)?.top_companies_by_usage ?? companies.data)} />}
         </Panel>
         <Panel title="Per-company breakdown" sub="GET /api/v1/admin/analytics/companies">
-          {companies.loading ? <Loading /> : companies.data ? <Bars data={toBars(companies.data)} /> : <div className="muted">No data</div>}
+          {companies.loading ? <Skeleton rows={4} /> : companies.data ? <Bars data={toBars(companies.data)} /> : <div className="muted">No data</div>}
         </Panel>
       </div>
 
@@ -77,16 +79,16 @@ function SuperOverview() {
               <button key={d} className={`btn sm ${days === d ? 'primary' : ''}`} onClick={() => setDays(d)}>{d}d</button>
             ))}
           </div>
-          {usage.loading ? <Loading /> : <Sparkline values={toSeries(usage.data)} />}
+          {usage.loading ? <Skeleton rows={3} /> : <Sparkline values={toSeries(usage.data)} />}
         </Panel>
         <Panel title="Billing overview" sub="GET /api/v1/admin/analytics/billing">
-          {billing.loading ? <Loading /> : billing.error ? <ErrorBox error={billing.error} onRetry={billing.reload} /> : billing.data ? (<><StatsGrid data={billing.data} /><JsonView data={billing.data} /></>) : <div className="muted">No data</div>}
+          {billing.loading ? <Skeleton rows={3} /> : billing.error ? <ErrorBox error={billing.error} onRetry={billing.reload} /> : billing.data ? (<><StatsGrid data={billing.data} /><JsonView data={billing.data} /></>) : <div className="muted">No data</div>}
         </Panel>
       </div>
 
       <div className="grid cols-3 mb">
         <Panel title="Gateway health" sub="GET /api/v1/health">
-          {health.loading ? <Loading /> : health.data ? (
+          {health.loading ? <Skeleton rows={3} /> : health.data ? (
             <>
               <div className="row mb"><span className="badge info">{String((health.data as any).gateway)}</span><span className="badge mono">{String((health.data as any).mode)}</span></div>
               <JsonView data={(health.data as any).summary ?? health.data} />
@@ -94,7 +96,7 @@ function SuperOverview() {
           ) : <div className="muted">No data</div>}
         </Panel>
         <Panel title="System resources" sub="GET /api/v1/system/resources">
-          {resources.loading ? <Loading /> : resources.data ? (
+          {resources.loading ? <Skeleton rows={3} /> : resources.data ? (
             <>
               <Meter label="VRAM" pct={(resources.data as any).vram_percent ?? 0} display={`${(resources.data as any).vram_used_gb ?? '—'} / ${(resources.data as any).vram_total_gb ?? '—'} GB`} />
               <Meter label="RAM" pct={(resources.data as any).ram_percent ?? 0} display={`${(resources.data as any).ram_used_gb ?? '—'} / ${(resources.data as any).ram_total_gb ?? '—'} GB`} />
@@ -103,7 +105,7 @@ function SuperOverview() {
           ) : <div className="muted">No data</div>}
         </Panel>
         <Panel title="Model inventory" sub="GET /api/v1/models/status">
-          {models.loading ? <Loading /> : models.data ? (
+          {models.loading ? <Skeleton rows={3} /> : models.data ? (
             <>
               <div className="row mb">
                 <span className="badge primary">{(models.data as any).count} models</span>
