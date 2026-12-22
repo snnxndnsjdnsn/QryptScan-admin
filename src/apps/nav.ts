@@ -40,6 +40,7 @@ export const SUPER_NAV: NavItem[] = [
 export const COMPANY_NAV: NavItem[] = [
   { route: 'overview', label: 'Company overview', icon: '◈', group: 'Home', roles: ALL },
   { route: 'developers', label: 'Developers', icon: '👥', group: 'Company', roles: ['COMPANY_ADMIN', 'SUPER_ADMIN'] },
+  { route: 'crypto-assets', label: 'Crypto assets', icon: '🔐', group: 'Company', roles: ['COMPANY_ADMIN', 'SUPER_ADMIN'] },
   { route: 'billing-company', label: 'Company billing', icon: '▣', group: 'Company', roles: ['COMPANY_ADMIN', 'SUPER_ADMIN'] },
   { route: 'migrations', label: 'Migrations', icon: '⇄', group: 'Company', roles: ['COMPANY_ADMIN', 'SUPER_ADMIN'] },
   { route: 'developer-self', label: 'Developer view · profile · billing · keys', icon: '◎', group: 'Developer', roles: ALL },

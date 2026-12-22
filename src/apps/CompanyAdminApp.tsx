@@ -7,6 +7,7 @@ import { COMPANY_NAV } from './nav';
 import LoginPage from '../pages/Login';
 import OverviewPage from '../pages/Overview';
 import DevelopersPage from '../pages/Developers';
+import CryptoAssetsPage from '../pages/CryptoAssets';
 import BillingCompanyPage from '../pages/BillingCompany';
 import MigrationsPage from '../pages/Migrations';
 import DeveloperSelfPage from '../pages/DeveloperSelf';
@@ -32,6 +33,7 @@ function CompanyAdminGate({ children }: { children: ReactNode }) {
 function renderPage(route: string) {
   if (route === 'overview') return <OverviewPage />;
   if (route === 'developers') return <DevelopersPage />;
+  if (route === 'crypto-assets') return <CryptoAssetsPage />;
   if (route === 'billing-company') return <BillingCompanyPage />;
   if (route === 'migrations') return <MigrationsPage />;
   if (route === 'developer-self') return <DeveloperSelfPage />;
