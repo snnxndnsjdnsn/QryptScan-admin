@@ -237,6 +237,55 @@ export const ENDPOINTS: EndpointDef[] = [
     bodySchema: null
   },
   {
+    id: "POST /api/v1/auth/login",
+    method: "POST",
+    path: "/api/v1/auth/login",
+    title: "Super Admin login (username/password -> API key)",
+    description: "",
+    tags: [
+      "auth"
+    ],
+    section: "auth",
+    roles: [
+      "SUPER_ADMIN",
+      "COMPANY_ADMIN",
+      "DEVELOPER"
+    ],
+    params: [],
+    body: [
+      {
+        name: "username",
+        type: "string",
+        required: true
+      },
+      {
+        name: "password",
+        type: "string",
+        required: true
+      }
+    ],
+    bodySchema: "LoginRequest"
+  },
+  {
+    id: "GET /api/v1/auth/me",
+    method: "GET",
+    path: "/api/v1/auth/me",
+    title: "Current caller identity",
+    description: "Identity of the authenticated key (validates session for UIs).",
+    tags: [
+      "auth"
+    ],
+    section: "auth",
+    roles: [
+      "SUPER_ADMIN",
+      "COMPANY_ADMIN",
+      "DEVELOPER"
+    ],
+    params: [],
+    body: null,
+    bodySchema: null
+  },
+  {
     id: "GET /api/v1/company/billing/available-plans",
     method: "GET",
     path: "/api/v1/company/billing/available-plans",

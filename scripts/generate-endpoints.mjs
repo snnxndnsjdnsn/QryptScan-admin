@@ -65,11 +65,15 @@ function rolesFor(path) {
   if (path.startsWith('/api/v1/admin')) return ['SUPER_ADMIN'];
   if (path.startsWith('/api/v1/companies') || path.startsWith('/api/v1/company/')) return ['COMPANY_ADMIN', 'SUPER_ADMIN'];
   if (path.startsWith('/api/v1/developers') || path.startsWith('/api/v1/developer/')) return ['DEVELOPER', 'COMPANY_ADMIN', 'SUPER_ADMIN'];
+  // Auth endpoints: login is username/password (anyone can attempt; gateway
+  // decides), /auth/me validates whatever key is presented — all tiers.
+  if (path.startsWith('/api/v1/auth')) return ['SUPER_ADMIN', 'COMPANY_ADMIN', 'DEVELOPER'];
   return ['SUPER_ADMIN', 'COMPANY_ADMIN', 'DEVELOPER'];
 }
 
 function sectionFor(path, tags) {
   if (path === '/' || path === '/healthz' || path === '/readyz') return 'system';
+  if (path.startsWith('/api/v1/auth')) return 'auth';
   if (path.startsWith('/api/v1/admin/billing')) return 'billing-platform';
   if (path.startsWith('/api/v1/company/billing')) return 'billing-company';
   if (path.startsWith('/api/v1/developer/billing')) return 'billing-developer';
