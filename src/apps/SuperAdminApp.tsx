@@ -27,7 +27,7 @@ function SuperAdminGate({ children }: { children: ReactNode }) {
     }
   }, [session]);
 
-  if (!session) return <LoginPage />;
+  if (!session) return <LoginPage consoleScope="super" />;
 
   if (session.tier !== 'SUPER_ADMIN') {
     return (

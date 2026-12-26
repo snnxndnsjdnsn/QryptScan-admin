@@ -1,5 +1,5 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  createContext, Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type ReactNode,
 } from 'react';
 import { api, downloadFile, ApiError } from '../api/client';
@@ -214,18 +214,106 @@ export function StatusBadge({ status }: { status?: string | null }) {
 }
 
 export function JsonView({ data, title }: { data: unknown; title?: string }) {
-  const text = useMemo(() => {
-    try { return JSON.stringify(data, null, 2); } catch { return String(data); }
-  }, [data]);
+  const renderStructured = () => {
+    if (data === null || data === undefined) {
+      return <div className="empty small" style={{ padding: 14 }}>No data available</div>;
+    }
+    if (Array.isArray(data)) {
+      if (data.length === 0) {
+        return <div className="empty small" style={{ padding: 14 }}>No records found</div>;
+      }
+      if (data.every((x) => x && typeof x === 'object' && !Array.isArray(x))) {
+        const cols = Array.from(new Set(data.flatMap((x: any) => Object.keys(x)))).slice(0, 8);
+        return <DataTable rows={data as any[]} columns={cols} />;
+      }
+      return (
+        <div className="row wrap" style={{ gap: 6 }}>
+          {data.map((item, idx) => (
+            <span key={idx} className="badge mono">{fmtCell(item)}</span>
+          ))}
+        </div>
+      );
+    }
+    if (typeof data === 'object') {
+      const obj = data as Record<string, unknown>;
+      const entries = Object.entries(obj);
+      const arrayEntry = entries.find(([, val]) => Array.isArray(val));
+      if (arrayEntry && entries.length <= 3) {
+        const [arrKey, arrVal] = arrayEntry;
+        const arr = arrVal as any[];
+        if (arr.length === 0) {
+          return <div className="empty small" style={{ padding: 14 }}>No {arrKey.replace(/_/g, ' ')} recorded yet</div>;
+        }
+        if (arr.every((x) => x && typeof x === 'object' && !Array.isArray(x))) {
+          const cols = Array.from(new Set(arr.flatMap((x: any) => Object.keys(x)))).slice(0, 8);
+          return <DataTable rows={arr} columns={cols} />;
+        }
+      }
+      if (entries.length === 0) {
+        return <div className="empty small" style={{ padding: 14 }}>No data configured</div>;
+      }
+      return (
+        <div style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <dl className="kv">
+            {entries.map(([k, v]) => (
+              <Fragment key={k}>
+                <dt>{k.replace(/_/g, ' ')}</dt>
+                <dd>
+                  {typeof v === 'boolean' ? (
+                    <span className={`badge ${v ? 'ok' : 'warn'}`}>{v ? 'Yes' : 'No'}</span>
+                  ) : Array.isArray(v) ? (
+                    v.length === 0 ? (
+                      <span className="muted">None</span>
+                    ) : (
+                      <div className="row wrap" style={{ gap: 4 }}>
+                        {v.slice(0, 8).map((item, idx) => (
+                          <span key={idx} className="badge">{fmtCell(item)}</span>
+                        ))}
+                      </div>
+                    )
+                  ) : v && typeof v === 'object' ? (
+                    Object.keys(v).length === 0 ? (
+                      <span className="muted">None</span>
+                    ) : Object.values(v as Record<string, unknown>).every((sv) => sv && typeof sv === 'object' && !Array.isArray(sv)) ? (
+                      (() => {
+                        const rows = Object.entries(v as Record<string, any>).map(([mk, mv]) => ({
+                          metric: mk.replace(/_/g, ' '),
+                          ...mv,
+                        }));
+                        const cols = Array.from(new Set(rows.flatMap((r) => Object.keys(r)))).slice(0, 6);
+                        return <DataTable rows={rows} columns={cols} />;
+                      })()
+                    ) : (
+                      <div className="grid cols-2" style={{ gap: 6 }}>
+                        {Object.entries(v as Record<string, unknown>).slice(0, 8).map(([sk, sv]) => (
+                          <div key={sk} style={{ padding: '4px 8px', borderRadius: 7, background: 'var(--surface)', border: '1px solid var(--border)', fontSize: 12 }}>
+                            <span className="muted">{sk.replace(/_/g, ' ')}: </span>
+                            <strong>{fmtCell(sv)}</strong>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  ) : (
+                    <span>{fmtCell(v)}</span>
+                  )}
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </div>
+      );
+    }
+    return <div className="small">{String(data)}</div>;
+  };
+
   return (
     <div>
       {title && (
         <div className="row spread mb">
           <strong className="small">{title}</strong>
-          <button type="button" className="btn sm ghost" onClick={() => navigator.clipboard?.writeText(text)}>Copy JSON</button>
         </div>
       )}
-      <pre className="json">{text}</pre>
+      {renderStructured()}
     </div>
   );
 }
@@ -233,8 +321,11 @@ export function JsonView({ data, title }: { data: unknown; title?: string }) {
 export function fmtCell(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—';
   if (typeof v === 'boolean') return v ? 'Yes' : 'No';
+  if (Array.isArray(v)) return v.length === 0 ? 'None' : v.map((x) => fmtCell(x)).join(', ');
   if (typeof v === 'object') {
-    const s = JSON.stringify(v);
+    const entries = Object.entries(v as Record<string, unknown>);
+    if (entries.length === 0) return 'None';
+    const s = entries.slice(0, 4).map(([k, val]) => `${k.replace(/_/g, ' ')}: ${fmtCell(val)}`).join(' · ');
     return s.length > 90 ? s.slice(0, 90) + '…' : s;
   }
   const s = String(v);
@@ -585,26 +676,25 @@ export function SchemaForm({
       {formError && <div className="alert error mb">{formError}</div>}
       {pathParamsDef.length > 0 && (
         <>
-          <div className="stat-label mb">Path parameters</div>
+          <div className="stat-label mb">Target parameters</div>
           <div className="form-grid">{pathParamsDef.map((p, i) => renderField(p, `p-${p.name}-${i}`))}</div>
         </>
       )}
       {queryParamsDef.length > 0 && (
         <>
-          <div className="stat-label mb">Query parameters</div>
+          <div className="stat-label mb">Options &amp; filters</div>
           <div className="form-grid">{queryParamsDef.map((p, i) => renderField(p, `q-${p.name}-${i}`))}</div>
         </>
       )}
       {Array.isArray(endpoint.body) && endpoint.body.length > 0 && (
         <>
-          <div className="stat-label mb">Request body{endpoint.bodySchema ? ` (${endpoint.bodySchema})` : ''}</div>
+          <div className="stat-label mb">Parameters</div>
           <div className="form-grid">{endpoint.body.map((f, i) => renderField(f, `b-${f.name}-${i}`))}</div>
         </>
       )}
       {(endpoint.body === 'raw-json' || endpoint.body === 'array-json') && (
         <JsonField
-          label={endpoint.body === 'array-json' ? 'Request body (JSON array)' : 'Request body (JSON)'}
-          hint={endpoint.bodySchema || undefined}
+          label={endpoint.body === 'array-json' ? 'Input list (JSON)' : 'Input payload (JSON)'}
           required
           rows={endpoint.body === 'array-json' ? 7 : 5}
           value={values.__raw ?? ''}
@@ -616,8 +706,6 @@ export function SchemaForm({
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? <span className="spinner" /> : submitLabel}
         </button>
-        <span className="badge mono">{endpoint.method} {endpoint.path}</span>
-        {endpoint.bodySchema && <span className="badge mono">{endpoint.bodySchema}</span>}
       </div>
     </form>
   );
@@ -661,18 +749,20 @@ export function EndpointRunner({ endpoint, initial, defaultOpen }: { endpoint: E
     }
   };
 
+  const actionLabel = download ? 'Download' : endpoint.method === 'GET' ? 'View' : endpoint.method === 'DELETE' ? 'Remove' : endpoint.method === 'PATCH' || endpoint.method === 'PUT' ? 'Update' : 'Run';
+  const actionTone = endpoint.method === 'GET' ? 'cyan' : endpoint.method === 'DELETE' ? 'bad' : endpoint.method === 'POST' ? 'purple' : 'primary';
+
   return (
     <details className="endpoint-box" open={defaultOpen}>
       <summary>
-        <span className={`badge ${endpoint.method === 'GET' ? 'cyan' : endpoint.method === 'DELETE' ? 'bad' : endpoint.method === 'POST' ? 'purple' : 'primary'}`}>{endpoint.method}</span>
-        <span className="mono">{endpoint.path}</span>
-        <span className="muted" style={{ fontWeight: 400 }}>{endpoint.title}</span>
+        <span className={`badge ${actionTone}`}>{actionLabel}</span>
+        <span style={{ fontWeight: 650 }}>{endpoint.title}</span>
         {download && <span className="badge info">file download</span>}
       </summary>
       <div className="endpoint-body">
-        {endpoint.description && <p className="section-sub">{endpoint.description}</p>}
-        <SchemaForm endpoint={endpoint} initial={initial} busy={busy} submitLabel={download ? 'Download' : 'Run request'} onSubmit={run} />
-        {busy && <div className="mt"><Loading label="Calling gateway…" /></div>}
+        {endpoint.description && endpoint.description !== endpoint.title && <p className="section-sub">{endpoint.description}</p>}
+        <SchemaForm endpoint={endpoint} initial={initial} busy={busy} submitLabel={download ? 'Download' : 'Run'} onSubmit={run} />
+        {busy && <div className="mt"><Loading label="Loading…" /></div>}
         {error && <div className="alert error mt">{error}</div>}
         {result !== null && !busy && (
           <div className="mt">

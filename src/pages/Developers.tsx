@@ -6,6 +6,7 @@ import {
   TextField, SelectField, JsonField, BoolField, KeyReveal, Pagination, StatusBadge, Tabs,
   usePagedList, useAsync, useToast, fmtCell,
 } from '../components/ui';
+import { DonutChart, HorizontalBars } from '../components/charts';
 
 export const FEATURES = ['scan', 'classify', 'risk', 'remediate', 'chat', 'migrate', 'quantum', 'quantum_hardware', 'rag', 'cbom'];
 export const LIMIT_KEYS = ['requests_per_minute', 'requests_per_day', 'tokens_per_month', 'concurrent_sessions', 'hardware_usd_per_day', 'hardware_usd_per_job'];
@@ -35,16 +36,33 @@ export default function DevelopersPage() {
   );
 
   const companyLimits = useAsync(() => api.get('/api/v1/companies/limits'), [actingCompany]);
-  const [aggLimits, setAggLimits] = useState('{}');
+  const [aggReqMin, setAggReqMin] = useState('');
+  const [aggReqDay, setAggReqDay] = useState('');
+  const [aggTokens, setAggTokens] = useState('');
+  const [aggSessions, setAggSessions] = useState('');
+  const [aggHwDay, setAggHwDay] = useState('');
+  const [aggHwJob, setAggHwJob] = useState('');
   const [aggInit, setAggInit] = useState(false);
   if (companyLimits.data && !aggInit) {
-    setAggLimits(JSON.stringify((companyLimits.data as any).limits ?? companyLimits.data, null, 2));
+    const raw = (companyLimits.data as any).aggregate_limits ?? (companyLimits.data as any).limits ?? {};
+    setAggReqMin(raw.requests_per_minute !== undefined ? String(raw.requests_per_minute) : '');
+    setAggReqDay(raw.requests_per_day !== undefined ? String(raw.requests_per_day) : '');
+    setAggTokens(raw.tokens_per_month !== undefined ? String(raw.tokens_per_month) : '');
+    setAggSessions(raw.concurrent_sessions !== undefined ? String(raw.concurrent_sessions) : '');
+    setAggHwDay(raw.hardware_usd_per_day !== undefined ? String(raw.hardware_usd_per_day) : '');
+    setAggHwJob(raw.hardware_usd_per_job !== undefined ? String(raw.hardware_usd_per_job) : '');
     setAggInit(true);
   }
 
   const saveCompanyLimits = async () => {
     try {
-      const limits = JSON.parse(aggLimits || '{}');
+      const limits: Record<string, number> = {};
+      if (aggReqMin !== '') limits.requests_per_minute = Number(aggReqMin);
+      if (aggReqDay !== '') limits.requests_per_day = Number(aggReqDay);
+      if (aggTokens !== '') limits.tokens_per_month = Number(aggTokens);
+      if (aggSessions !== '') limits.concurrent_sessions = Number(aggSessions);
+      if (aggHwDay !== '') limits.hardware_usd_per_day = Number(aggHwDay);
+      if (aggHwJob !== '') limits.hardware_usd_per_job = Number(aggHwJob);
       await api.patch('/api/v1/companies/limits', { limits });
       toast('Company aggregate limits updated', 'ok');
       companyLimits.reload();
@@ -71,7 +89,7 @@ export default function DevelopersPage() {
       <ErrorBox error={list.error} onRetry={list.reload} />
 
       <Card className="mb">
-        <SectionTitle title="All developers" sub="GET /api/v1/companies/developers" action={
+        <SectionTitle title="All developers" sub="Active, suspended & deleted developer accounts" action={
           <div className="row">
             <SelectField label="Status" value={status} onChange={setStatus} options={['active', 'suspended', 'deleted']} placeholder="All statuses" />
             <button className="btn primary" onClick={() => setCreateOpen(true)}>+ New developer</button>
@@ -79,6 +97,26 @@ export default function DevelopersPage() {
         } />
         {list.loading ? <Loading /> : (
           <>
+            {list.items.length > 0 && (() => {
+              const statusCounts: Record<string, number> = {};
+              for (const dev of list.items) statusCounts[dev.status || 'active'] = (statusCounts[dev.status || 'active'] || 0) + 1;
+              const statusSlices = [
+                { label: 'Active', value: statusCounts.active || 0, color: '#22c55e' },
+                { label: 'Suspended', value: statusCounts.suspended || 0, color: '#f59e0b' },
+                { label: 'Deleted', value: statusCounts.deleted || 0, color: '#ef4444' },
+              ];
+              const activityBars = list.items.map((dev: any) => ({
+                label: dev.name || dev.email || String(dev.id).slice(0, 8),
+                value: Number(dev.requests_today ?? dev.total_requests ?? 0),
+                sub: dev.requests_today !== undefined ? 'today' : undefined,
+              }));
+              return (
+                <div className="mb" style={{ paddingBottom: 14, borderBottom: '1px solid var(--border)' }}>
+                  <div className="mb"><DonutChart slices={statusSlices} centerLabel={String(list.items.length)} centerSub="developers" /></div>
+                  {activityBars.some((b) => b.value > 0) && <HorizontalBars data={activityBars} />}
+                </div>
+              );
+            })()}
             <DataTable
               rows={list.items}
               columns={['name', 'email', 'status', 'created_at', 'id']}
@@ -91,10 +129,17 @@ export default function DevelopersPage() {
       </Card>
 
       <Card>
-        <SectionTitle title="Company aggregate limits" sub="GET/PATCH /api/v1/companies/limits — ceilings applied across the whole company" />
+        <SectionTitle title="Company aggregate limits" sub="Ceilings applied across the whole company" />
         {companyLimits.loading ? <Loading /> : companyLimits.error ? <ErrorBox error={companyLimits.error} onRetry={companyLimits.reload} /> : (
           <>
-            <JsonField label="Limits (JSON)" hint={LIMIT_KEYS.join(', ')} rows={4} value={aggLimits} onChange={setAggLimits} />
+            <div className="form-grid">
+              <TextField label="Requests / minute" type="number" value={aggReqMin} onChange={setAggReqMin} placeholder="e.g. 1000" />
+              <TextField label="Requests / day" type="number" value={aggReqDay} onChange={setAggReqDay} placeholder="e.g. 100000" />
+              <TextField label="Tokens / month" type="number" value={aggTokens} onChange={setAggTokens} placeholder="e.g. 50000000" />
+              <TextField label="Concurrent sessions" type="number" value={aggSessions} onChange={setAggSessions} placeholder="e.g. 30" />
+              <TextField label="Hardware USD / day" type="number" value={aggHwDay} onChange={setAggHwDay} placeholder="e.g. 1000" />
+              <TextField label="Hardware USD / job" type="number" value={aggHwJob} onChange={setAggHwJob} placeholder="e.g. 500" />
+            </div>
             <button className="btn primary" onClick={saveCompanyLimits}>Save company limits</button>
           </>
         )}
@@ -127,17 +172,38 @@ function CreateDeveloper({ onClose, onCreated }: { onClose: () => void; onCreate
   const { toast } = useToast();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [features, setFeatures] = useState('{}');
-  const [limits, setLimits] = useState('{}');
-  const [expires, setExpires] = useState<any>('');
+  const [expires, setExpires] = useState<any>('365');
+  const [enabledFeats, setEnabledFeats] = useState<Record<string, boolean>>({
+    scan: true, classify: true, risk: true, remediate: true, chat: true,
+    migrate: true, quantum: true, quantum_hardware: false, rag: true, cbom: true,
+  });
+  const [reqPerMin, setReqPerMin] = useState('300');
+  const [reqPerDay, setReqPerDay] = useState('50000');
+  const [tokensPerMonth, setTokensPerMonth] = useState('50000000');
+  const [sessions, setSessions] = useState('20');
+  const [hwDay, setHwDay] = useState('0');
+  const [hwJob, setHwJob] = useState('0');
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     setBusy(true);
     try {
-      const body: any = { name, email };
-      if (features.trim() && features.trim() !== '{}') body.features = JSON.parse(features);
-      if (limits.trim() && limits.trim() !== '{}') body.limits = JSON.parse(limits);
+      const featuresObj: Record<string, { enabled: boolean; limit: number }> = {};
+      for (const f of FEATURES) {
+        if (enabledFeats[f]) {
+          featuresObj[f] = { enabled: true, limit: f === 'quantum_hardware' ? 100 : 10000 };
+        }
+      }
+      const limitsObj: Record<string, number> = {
+        requests_per_minute: Number(reqPerMin || 300),
+        requests_per_day: Number(reqPerDay || 50000),
+        tokens_per_month: Number(tokensPerMonth || 50000000),
+        concurrent_sessions: Number(sessions || 20),
+      };
+      if (Number(hwDay) > 0) limitsObj.hardware_usd_per_day = Number(hwDay);
+      if (Number(hwJob) > 0) limitsObj.hardware_usd_per_job = Number(hwJob);
+
+      const body: any = { name, email, features: featuresObj, limits: limitsObj };
       if (expires !== '') body.expires_in_days = Number(expires);
       const res: any = await api.post('/api/v1/companies/developers', body);
       toast(`Developer ${res.name || name} created`, 'ok');
@@ -152,14 +218,33 @@ function CreateDeveloper({ onClose, onCreated }: { onClose: () => void; onCreate
   };
 
   return (
-    <Modal open title="Create developer" sub="POST /api/v1/companies/developers — response includes the developer key (shown once)" onClose={onClose}>
+    <Modal open title="Create developer" sub="Configure developer account, enabled features, and rate limits" onClose={onClose}>
       <div className="form-grid">
         <TextField label="Name" required value={name} onChange={setName} />
         <TextField label="Email" type="email" required value={email} onChange={setEmail} />
         <TextField label="Expires in (days)" type="number" value={expires} onChange={setExpires} />
       </div>
-      <JsonField label="Features" hint={`e.g. {"scan":{"enabled":true,"limit":1000}} · names: ${FEATURES.join(', ')}`} rows={3} value={features} onChange={setFeatures} />
-      <JsonField label="Limits" hint={LIMIT_KEYS.join(', ')} rows={3} value={limits} onChange={setLimits} />
+      <div className="mb" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+        <div className="small muted mb" style={{ fontWeight: 600 }}>Enabled Features</div>
+        <div className="form-grid">
+          {FEATURES.map((f) => (
+            <BoolField
+              key={f}
+              label={f.replace(/_/g, ' ')}
+              value={Boolean(enabledFeats[f])}
+              onChange={(v) => setEnabledFeats((prev) => ({ ...prev, [f]: v }))}
+            />
+          ))}
+        </div>
+      </div>
+      <div className="form-grid">
+        <TextField label="Requests / min" type="number" value={reqPerMin} onChange={setReqPerMin} />
+        <TextField label="Requests / day" type="number" value={reqPerDay} onChange={setReqPerDay} />
+        <TextField label="Tokens / month" type="number" value={tokensPerMonth} onChange={setTokensPerMonth} />
+        <TextField label="Concurrent sessions" type="number" value={sessions} onChange={setSessions} />
+        <TextField label="Hardware USD / day" type="number" value={hwDay} onChange={setHwDay} />
+        <TextField label="Hardware USD / job" type="number" value={hwJob} onChange={setHwJob} />
+      </div>
       <div className="row" style={{ justifyContent: 'flex-end' }}>
         <button className="btn" onClick={onClose}>Cancel</button>
         <button className="btn primary" disabled={busy || !name || !email} onClick={submit}>{busy ? <span className="spinner" /> : 'Create developer'}</button>
@@ -330,7 +415,7 @@ function DeveloperDetail({ developer, onClose, onIssuedKey, onRefresh }: {
           {features.loading ? <Loading /> : features.error ? <ErrorBox error={features.error} onRetry={features.reload} /> : (
             <div className="mb"><JsonView data={features.data} title="Current feature grants" /></div>
           )}
-          <SectionTitle title="Grant feature" sub="POST /api/v1/companies/developers/{developer_id}/features" />
+          <SectionTitle title="Grant feature" sub="Assign a feature and optional limits to this developer" />
           <div className="form-grid">
             <SelectField label="Feature" value={grantFeature} onChange={setGrantFeature} options={FEATURES} />
             <JsonField label="Limits for this feature" rows={2} value={grantLimits} onChange={setGrantLimits} placeholder='{"limit":1000}' />
@@ -338,7 +423,7 @@ function DeveloperDetail({ developer, onClose, onIssuedKey, onRefresh }: {
           <BoolField label="Enabled" value={grantEnabled} onChange={setGrantEnabled} />
           <div className="row mb"><button className="btn primary" onClick={grant}>Grant / update feature</button></div>
 
-          <SectionTitle title="Update / revoke" sub="PATCH/DELETE …/features/{feature}" />
+          <SectionTitle title="Update / revoke" sub="Modify limits or remove a granted feature" />
           <div className="form-grid">
             <SelectField label="Feature" value={updFeature} onChange={setUpdFeature} options={FEATURES} placeholder="Select feature…" />
             <JsonField label="Update body" rows={2} value={updBody} onChange={setUpdBody} placeholder='{"enabled":false,"limits":{"limit":50}}' />

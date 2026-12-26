@@ -6,6 +6,7 @@ import {
   useAsync, usePagedList, useToast, EndpointRunner, Pagination, SchemaForm,
 } from '../components/ui';
 import { endpointById } from '../api/endpoints';
+import { Bars, DonutChart } from '../components/charts';
 
 const byId = (id: string) => endpointById(id)!;
 const RISKS = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW', 'NONE'];
@@ -14,7 +15,7 @@ export default function ScansPage() {
   const [tab, setTab] = useState('history');
   return (
     <div>
-      <PageHeader title="Scans & pipeline" sub="The 29-model sequential audit, scan history with CycloneDX CBOM / CSV / report exports, the scan lifecycle API, and direct source/binary/APK/entropy scans." />
+      <PageHeader title="Scans & pipeline" sub="Run cryptographic audits, inspect scan history, and export CBOM, CSV, or PDF reports." />
       <Tabs tabs={[
         { id: 'history', label: 'Scan history & exports' },
         { id: 'pipeline', label: 'Pipeline audit' },
@@ -48,7 +49,7 @@ export function FindingsView({ data }: { data: any }) {
         <div className="muted mb">No findings.</div>
       )}
       <details>
-        <summary className="small muted" style={{ cursor: 'pointer' }}>Raw gateway response</summary>
+        <summary className="small muted" style={{ cursor: 'pointer' }}>Full details</summary>
         <div className="mt"><JsonView data={data} /></div>
       </details>
     </div>
@@ -78,8 +79,33 @@ function HistoryTab() {
 
   return (
     <div>
+      {rows.length > 0 && (() => {
+        const counts: Record<string, number> = {};
+        for (const r of rows) {
+          const rk = String(r.quantum_risk || 'NONE').toUpperCase();
+          counts[rk] = (counts[rk] || 0) + 1;
+        }
+        const riskSlices = [
+          { label: 'Critical', value: counts.CRITICAL || 0, color: '#ef4444' },
+          { label: 'High', value: counts.HIGH || 0, color: '#f59e0b' },
+          { label: 'Medium', value: counts.MEDIUM || 0, color: '#615fff' },
+          { label: 'Low', value: counts.LOW || 0, color: '#00b8db' },
+          { label: 'None / Safe', value: (counts.NONE || 0) + (counts.SAFE || 0), color: '#22c55e' },
+        ];
+        const findingBars = rows.slice(0, 14).map((r) => ({
+          label: String(r.target_name || r.__id || '').slice(0, 12),
+          value: Number(r.total_findings ?? 0),
+        }));
+        return (
+          <Card className="mb">
+            <SectionTitle title="Scan risk & findings visualization" sub="Quantum risk distribution and findings per scan" />
+            <div className="mb"><DonutChart slices={riskSlices} centerLabel={String(rows.length)} centerSub="scans" /></div>
+            <Bars data={findingBars} />
+          </Card>
+        );
+      })()}
       <Card className="mb">
-        <SectionTitle title="Scan history" sub="GET /api/v1/scans — newest first (ScanStore)" action={
+        <SectionTitle title="Scan history" sub="Newest first (ScanStore)" action={
           <SelectField label="Risk filter" value={risk} onChange={setRisk} options={RISKS} placeholder="All risks" />
         } />
         {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : (
@@ -92,7 +118,7 @@ function HistoryTab() {
 
       {selected && scanId && (
         <Card>
-          <SectionTitle title={`Scan ${scanId}`} sub="GET /api/v1/scans/{scan_id} · exports below" action={<button className="btn sm ghost" onClick={() => setSelected(null)}>Close</button>} />
+          <SectionTitle title={`Scan ${scanId}`} sub="Findings & downloadable exports" action={<button className="btn sm ghost" onClick={() => setSelected(null)}>Close</button>} />
           <div className="row wrap mb">
             <button className="btn" onClick={() => downloadFile('GET', `/api/v1/scans/${scanId}/cbom`, `scan-${scanId}-cbom.json`).catch((e) => toast(e.message, 'error'))}>Download CBOM (JSON)</button>
             <button className="btn" onClick={() => downloadFile('GET', `/api/v1/scans/${scanId}/export/csv`, `scan-${scanId}-findings.csv`).catch((e) => toast(e.message, 'error'))}>Export findings (CSV)</button>
@@ -132,7 +158,7 @@ function PipelineTab() {
   return (
     <div>
       <Card className="mb">
-        <SectionTitle title="Run full 29-model audit" sub="POST /api/v1/pipeline/audit — 5-stage sequential audit (source scan → misuse → GPU classification → remediation → synthesis), persisted to ScanStore" />
+        <SectionTitle title="Run full 29-model audit" sub="5-stage sequential audit (source scan → misuse → GPU classification → remediation → synthesis), persisted to ScanStore" />
         <div className="form-grid">
           <TextField label="File path (server-side)" mono value={filePath} onChange={setFilePath} placeholder="optional — path on gateway host" />
           <TextField label="Target name" value={targetName} onChange={setTargetName} />
@@ -177,7 +203,7 @@ function UploadAuditCard() {
 
   return (
     <Card>
-      <SectionTitle title="Audit uploaded files" sub="POST /api/v1/pipeline/upload-audit — base64 uploads (max 200 files / 10 MB total), audited in a tracked temp dir with guaranteed cleanup" />
+      <SectionTitle title="Audit uploaded files" sub="Base64 uploads (max 200 files / 10 MB total), audited in a tracked temp dir with guaranteed cleanup" />
       <div className="form-grid">
         <TextField label="Target name" value={targetName} onChange={setTargetName} />
         <SelectField label="Language" value={language} onChange={setLanguage} options={['python', 'javascript', 'typescript', 'java', 'c', 'cpp', 'go', 'rust', 'php']} />
@@ -201,14 +227,38 @@ function LifecycleTab() {
   const [status, setStatus] = useState<any>(null);
   const [busy, setBusy] = useState(false);
 
-  const create = async (c: { query: any; body: any }) => {
+  const [targetPath, setTargetPath] = useState('./');
+  const [language, setLanguage] = useState('python');
+  const [classLevel, setClassLevel] = useState('restricted');
+  const [codeSnippet, setCodeSnippet] = useState('');
+  const [scanSource, setScanSource] = useState(true);
+  const [scanBinary, setScanBinary] = useState(false);
+  const [scanEntropy, setScanEntropy] = useState(false);
+  const [deepScan, setDeepScan] = useState(false);
+  const [includeCbom, setIncludeCbom] = useState(true);
+
+  const create = async () => {
+    setBusy(true);
     try {
-      const res: any = await api.post('/api/v1/scan', c.body);
+      const scanner_types = [
+        ...(scanSource ? ['source'] : []),
+        ...(scanBinary ? ['binary'] : []),
+        ...(scanEntropy ? ['entropy'] : []),
+      ];
+      const body: any = {
+        target_path: targetPath,
+        scanner_types: scanner_types.length ? scanner_types : ['source'],
+        classification_level: classLevel,
+        language,
+        options: { deep_scan: deepScan, include_cbom: includeCbom },
+      };
+      if (codeSnippet.trim()) body.code = codeSnippet;
+      const res: any = await api.post('/api/v1/scan', body);
       const id = res.scan_id || res.id;
       if (id) setScanId(id);
       setStatus(res);
       toast('Scan created', 'ok');
-    } catch (e) { toast(e instanceof Error ? e.message : 'Create failed', 'error'); }
+    } catch (e) { toast(e instanceof Error ? e.message : 'Create failed', 'error'); } finally { setBusy(false); }
   };
 
   const fetchPart = async (part: string) => {
@@ -224,12 +274,28 @@ function LifecycleTab() {
   return (
     <div>
       <Card className="mb">
-        <SectionTitle title="Create scan (lifecycle API)" sub="POST /api/v1/scan — StartScanRequest (created scan ID auto-fills the inspector below)" />
-        <SchemaForm endpoint={byId('POST /api/v1/scan')} submitLabel="Create scan" busy={busy} onSubmit={create} />
+        <SectionTitle title="Create scan (lifecycle API)" sub="Configure scan targets and options" />
+        <div className="form-grid">
+          <TextField label="Target path" value={targetPath} onChange={setTargetPath} placeholder="./" />
+          <SelectField label="Language" value={language} onChange={setLanguage} options={['python', 'javascript', 'typescript', 'java', 'c', 'cpp', 'go', 'rust']} />
+          <SelectField label="Classification level" value={classLevel} onChange={setClassLevel} options={['restricted', 'confidential', 'internal', 'public']} />
+        </div>
+        <div className="mb" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <div className="small muted mb" style={{ fontWeight: 600 }}>Scanner Types &amp; Options</div>
+          <div className="form-grid">
+            <BoolField label="Source Code Scanner" value={scanSource} onChange={setScanSource} />
+            <BoolField label="Binary Scanner" value={scanBinary} onChange={setScanBinary} />
+            <BoolField label="Entropy Scanner" value={scanEntropy} onChange={setScanEntropy} />
+            <BoolField label="Deep AST Scan" value={deepScan} onChange={setDeepScan} />
+            <BoolField label="Include CBOM" value={includeCbom} onChange={setIncludeCbom} />
+          </div>
+        </div>
+        <CodeField label="Inline code (optional)" rows={3} value={codeSnippet} onChange={setCodeSnippet} placeholder="Optional code snippet to scan directly" />
+        <button className="btn primary" disabled={busy} onClick={create}>{busy ? <span className="spinner" /> : 'Create scan'}</button>
       </Card>
       <Card>
-        <SectionTitle title="Inspect a lifecycle scan" sub="GET /api/v1/scan/{scan_id} + findings / risk / compliance / migration / cbom / report" />
-        <TextField label="Scan ID" mono value={scanId} onChange={setScanId} placeholder="from POST /api/v1/scan response" />
+        <SectionTitle title="Inspect a lifecycle scan" sub="View status, findings, risk, compliance, migration, CBOM & PDF report" />
+        <TextField label="Scan ID" mono value={scanId} onChange={setScanId} placeholder="Enter scan ID" />
         <div className="row wrap mb">
           {['status', 'findings', 'risk', 'compliance', 'migration'].map((p) => (
             <button key={p} className="btn sm" disabled={!scanId || busy} onClick={() => fetchPart(p)}>{p === 'status' ? 'Status' : p[0].toUpperCase() + p.slice(1)}</button>
@@ -288,9 +354,9 @@ function DirectTab() {
   return (
     <div>
       <ErrorBox error={error} />
-      <div className="grid cols-2 mb">
+      <div className="grid mb">
         <Card>
-          <SectionTitle title="Source scan (Model 01)" sub="POST /api/v1/scan/source" />
+          <SectionTitle title="Source scan (Model 01)" sub="Analyze source code for cryptographic vulnerabilities" />
           <div className="form-grid">
             <SelectField label="Language" value={srcLang} onChange={setSrcLang} options={['python', 'javascript', 'typescript', 'java', 'c', 'cpp', 'go', 'rust', 'php']} />
             <SelectField label="Scan depth" value={srcDepth} onChange={setSrcDepth} options={['standard', 'deep', 'quick']} />
@@ -303,7 +369,7 @@ function DirectTab() {
         </Card>
 
         <Card>
-          <SectionTitle title="Entropy analysis (Model 03)" sub="POST /api/v1/scan/entropy — code, raw data, or context strings" />
+          <SectionTitle title="Entropy analysis (Model 03)" sub="Analyze code, raw data, or context strings" />
           <CodeField label="Code" value={entCode} onChange={setEntCode} rows={4} placeholder="optional code…" />
           <TextField label="Data (text)" value={entData} onChange={setEntData} placeholder="optional raw data string" />
           <TextField label="Context" value={entContext} onChange={setEntContext} placeholder="optional context hint" />
@@ -313,14 +379,14 @@ function DirectTab() {
         </Card>
       </div>
 
-      <div className="grid cols-2 mb">
+      <div className="grid mb">
         <Card>
-          <SectionTitle title="Binary scan (Model 02)" sub="POST /api/v1/scan/binary — file is base64-encoded in the browser" />
+          <SectionTitle title="Binary scan (Model 02)" sub="File is base64-encoded in the browser" />
           <label className="field"><span>Binary artifact</span><input type="file" onChange={onFile('binary')} /></label>
           <p className="small muted">Uploads as <span className="mono">{"{ binary_data, file_path }"}</span>.</p>
         </Card>
         <Card>
-          <SectionTitle title="APK scan (Model 02)" sub="POST /api/v1/scan/apk — Android package audit" />
+          <SectionTitle title="APK scan (Model 02)" sub="Android package audit" />
           <label className="field"><span>APK file</span><input type="file" accept=".apk" onChange={onFile('apk')} /></label>
           <p className="small muted">Uploads as <span className="mono">{"{ binary_data, file_path }"}</span>.</p>
         </Card>
@@ -329,13 +395,13 @@ function DirectTab() {
       {busy && <Loading label="Scanning…" />}
       {result && (
         <Card>
-          <SectionTitle title="Scan result" sub="GatewayResponse envelope" />
+          <SectionTitle title="Scan result" />
           <FindingsView data={result} />
         </Card>
       )}
 
       <Card className="mt">
-        <SectionTitle title="Classification & misuse (schema forms)" sub="POST /api/v1/classify · POST /api/v1/classify/misuse · POST /api/v1/remediate — same endpoints, JSON-driven" />
+        <SectionTitle title="Classification & misuse" sub="Analyze cryptographic primitives and detect misuse patterns" />
         <EndpointRunner endpoint={byId('POST /api/v1/classify')} />
         <EndpointRunner endpoint={byId('POST /api/v1/classify/misuse')} />
       </Card>

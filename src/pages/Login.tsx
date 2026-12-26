@@ -6,22 +6,24 @@ import { useAsync, ErrorBox } from '../components/ui';
 
 const TIER_BADGE: Record<Role, string> = { SUPER_ADMIN: 'purple', COMPANY_ADMIN: 'primary', DEVELOPER: 'cyan' };
 
-export default function LoginPage() {
+export interface LoginPageProps {
+  consoleScope?: 'both' | 'super' | 'company';
+}
+
+export default function LoginPage({ consoleScope = 'both' }: LoginPageProps) {
   const { login } = useAuth();
   const [key, setKey] = useState('');
   const [tierOverride, setTierOverride] = useState<string>('auto');
   const [base, setBase] = useState(getBaseUrl());
   const [showAdvanced, setShowAdvanced] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Super Admin password login: POST /api/v1/auth/login exchanges the bootstrap
-  // username/password for a freshly minted Super Admin PQC key (shown once).
-  const [mode, setMode] = useState<'password' | 'key'>('password');
-  const [username, setUsername] = useState('');
+  const [busySuper, setBusySuper] = useState(false);
+  const [busyCompany, setBusyCompany] = useState(false);
+  const [superError, setSuperError] = useState<string | null>(null);
+  const [companyError, setCompanyError] = useState<string | null>(null);
+
+  const [username, setUsername] = useState('QirovaTech@admin');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [generated, setGenerated] = useState<{ apiKey: string; keyId: string | null; expiresAt: string | null; username: string } | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const parsed = useMemo(() => parseKeyString(key.trim()), [key]);
   const health = useAsync(() => api.get('/healthz', { unauthenticated: true, noTenant: true }), []);
@@ -31,29 +33,24 @@ export default function LoginPage() {
     health.reload();
   };
 
-  const submit = async (e: React.FormEvent) => {
+  const submitCompanyKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setBusy(true);
+    setCompanyError(null);
+    setBusyCompany(true);
     try {
       setBaseUrl(base);
       await login(key, tierOverride === 'auto' ? undefined : (tierOverride as Role));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setCompanyError(err instanceof Error ? err.message : 'Login failed');
     } finally {
-      setBusy(false);
+      setBusyCompany(false);
     }
-  };
-
-  const switchMode = (m: 'password' | 'key') => {
-    setMode(m);
-    setError(null);
   };
 
   const submitPassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setBusy(true);
+    setSuperError(null);
+    setBusySuper(true);
     try {
       setBaseUrl(base);
       const resp = await api.post(
@@ -63,223 +60,171 @@ export default function LoginPage() {
       );
       const apiKey = resp?.api_key || resp?.access_token;
       if (!apiKey) throw new Error('Gateway responded without a key. Please try again.');
-      setGenerated({
-        apiKey,
-        keyId: resp.key_id ?? null,
-        expiresAt: resp.expires_at ?? null,
-        username: resp.username || username.trim(),
-      });
-      setCopied(false);
       setPassword('');
+      await login(apiKey, 'SUPER_ADMIN');
     } catch (err) {
       const st = (err as { status?: number })?.status;
-      if (st === 429) setError('Too many failed login attempts — wait a few minutes, then try again.');
-      else if (st === 404) setError('This gateway does not have POST /api/v1/auth/login yet — update/redeploy the backend (super-admin password login, commit 0d38648+) or use the PQC key tab.');
-      else setError(err instanceof Error ? err.message : 'Super Admin login failed');
+      if (st === 429) setSuperError('Too many failed login attempts — wait a few minutes, then try again.');
+      else if (st === 404) setSuperError('This gateway does not have POST /api/v1/auth/login yet.');
+      else setSuperError(err instanceof Error ? err.message : 'Super Admin login failed');
     } finally {
-      setBusy(false);
+      setBusySuper(false);
     }
   };
 
-  const copyGenerated = async () => {
-    if (!generated) return;
-    try {
-      await navigator.clipboard.writeText(generated.apiKey);
-      setCopied(true);
-    } catch {
-      const el = document.getElementById('generatedKey') as HTMLTextAreaElement | null;
-      if (el) { el.focus(); el.select(); document.execCommand('copy'); setCopied(true); }
-    }
-  };
-
-  const continueWithGenerated = async () => {
-    if (!generated) return;
-    setError(null);
-    setBusy(true);
-    try {
-      await login(generated.apiKey, 'SUPER_ADMIN');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not start session with the generated key');
-    } finally {
-      setBusy(false);
-    }
-  };
+  const showSuper = consoleScope === 'both' || consoleScope === 'super';
+  const showCompany = consoleScope === 'both' || consoleScope === 'company';
+  const maxWidth = consoleScope === 'both' ? 960 : 480;
 
   return (
     <div className="login-wrap">
-      <div className="login-card">
-        <div className="row mb">
-          <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden>
-            <defs>
-              <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-                <stop offset="0%" stopColor="#615fff" /><stop offset="55%" stopColor="#863bff" /><stop offset="100%" stopColor="#00b8db" />
-              </linearGradient>
-            </defs>
-            <rect width="64" height="64" rx="14" fill="#0b1f33" />
-            <path d="M32 8 L54 20 V44 L32 56 L10 44 V20 Z" fill="none" stroke="url(#lg)" strokeWidth="4" strokeLinejoin="round" />
-            <path d="M24 26 a10 10 0 1 0 14 11" fill="none" stroke="url(#lg)" strokeWidth="5" strokeLinecap="round" />
-          </svg>
-          <div>
-            <div style={{ fontWeight: 800, letterSpacing: '.14em', fontSize: 19 }}>QIROVA</div>
-            <div className="small muted">ECDAT BUSINESS DASHBOARD</div>
+      <div style={{ width: `min(${maxWidth}px, 100%)` }}>
+        <div className="row spread wrap mb" style={{ gap: 12 }}>
+          <div className="row" style={{ gap: 12 }}>
+            <svg width="36" height="36" viewBox="0 0 64 64" aria-hidden="true">
+              <defs>
+                <linearGradient id="qlg" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#615fff" />
+                  <stop offset="50%" stopColor="#863bff" />
+                  <stop offset="100%" stopColor="#00b8db" />
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" rx="16" fill="#17171c" stroke="#34343f" />
+              <polygon points="32,12 50,22 50,42 32,52 14,42 14,22" fill="none" stroke="url(#qlg)" strokeWidth="4.5" strokeLinejoin="round" />
+              <circle cx="32" cy="32" r="6.5" fill="url(#qlg)" />
+            </svg>
+            <div>
+              <div style={{ fontWeight: 800, letterSpacing: '0.12em', fontSize: 18 }}>QIROVA</div>
+              <div className="muted" style={{ fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase' }}>ECDAT Business Dashboard</div>
+            </div>
+          </div>
+
+          <div className="row wrap" style={{ gap: 8 }}>
+            <span className="row" style={{ gap: 6, fontSize: 12 }}>
+              <span className={`pulse-dot ${health.error ? 'down' : health.data ? '' : 'unknown'}`} />
+              {health.data ? <span className="badge ok">Gateway healthy</span> : health.error ? <span className="badge bad">Gateway unreachable</span> : <span className="badge">Checking…</span>}
+            </span>
+            {consoleScope === 'super' && <a className="btn sm" href="/company-admin.html">Company Login →</a>}
+            {consoleScope === 'company' && <a className="btn sm" href="/super-admin.html">Super Admin Login →</a>}
           </div>
         </div>
 
-        <h1 style={{ margin: '6px 0 6px', fontSize: 24, letterSpacing: '-.02em' }}>
-          Quantum-safe operations, <span className="grad-text">one console.</span>
-        </h1>
-        <p className="muted" style={{ marginTop: 0 }}>
-          <strong>Super Admins</strong> can sign in with the bootstrap username/password — the gateway
-          generates a fresh Super Admin PQC key and shows it once. Everyone else signs in with an
-          existing PQC key. Super Admins manage companies, plans and platform billing; Company Admins
-          manage developers, limits, features and company billing; Developers access their own usage
-          and the full PQC toolkit.
-        </p>
+        <div className={consoleScope === 'both' ? 'grid cols-2' : 'grid'} style={{ gap: 18 }}>
+          {showSuper && (
+            <div className="login-card" style={{ width: '100%' }}>
+              <div className="row spread mb">
+                <span className="badge purple">Super Admin</span>
+                <a className="small muted" href="/super-admin.html">/super-admin.html</a>
+              </div>
+              <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>
+                Super Admin <span className="grad-text">Sign In</span>
+              </h2>
+              <p className="muted small" style={{ marginTop: 0 }}>
+                Sign in with your Super Admin username/email and password to manage companies, plans, and platform billing.
+              </p>
 
-        <div className="row mb">
-          <span className={`pulse-dot ${health.loading ? 'unknown' : health.error ? 'down' : ''}`} />
-          <span className="small muted">
-            {health.loading ? 'Checking gateway…' : health.error ? `Gateway unreachable (${getBaseUrl() || 'same-origin proxy'}) — start the backend / Vite proxy.` : 'Gateway reachable'}
-          </span>
-          {health.data && <span className="badge ok">{String((health.data as any).status || 'healthy')}</span>}
-        </div>
+              {superError && <ErrorBox error={superError} />}
 
-        <ErrorBox error={error} />
-
-        {generated && (
-          <div className="alert ok mb">
-            <div style={{ fontWeight: 700, marginBottom: 6 }}>✅ Super Admin key generated — shown only once</div>
-            <p className="small" style={{ marginTop: 0 }}>
-              Signed in as <span className="mono">{generated.username}</span>. Save this key now —
-              password manager, or VS Code → QIROVA Settings → API Keys. It stays valid until it
-              expires or is revoked; each password login mints a new key and old ones keep working.
-            </p>
-            <textarea
-              id="generatedKey" className="code" rows={4} readOnly spellCheck={false}
-              value={generated.apiKey} onFocus={(e) => e.target.select()}
-            />
-            <div className="row wrap mt">
-              <button type="button" className="btn sm" onClick={copyGenerated}>{copied ? 'Copied ✓' : 'Copy key'}</button>
-              {generated.keyId && <span className="badge mono">key: {generated.keyId.slice(0, 18)}{generated.keyId.length > 18 ? '…' : ''}</span>}
-              {generated.expiresAt && <span className="badge">expires {new Date(generated.expiresAt).toLocaleDateString()}</span>}
-            </div>
-            <button type="button" className="btn primary" style={{ width: '100%', marginTop: 10, padding: '11px 16px' }} disabled={busy} onClick={continueWithGenerated}>
-              {busy ? <span className="spinner" /> : 'Continue to Super Admin console'}
-            </button>
-            <button type="button" className="btn ghost sm" style={{ marginTop: 6 }} onClick={() => { setGenerated(null); setCopied(false); }}>
-              Back
-            </button>
-          </div>
-        )}
-
-        {!generated && (
-          <>
-            <div className="row mb wrap">
-              <button type="button" className={`btn sm ${mode === 'password' ? 'primary' : 'ghost'}`} onClick={() => switchMode('password')}>
-                🔐 Super Admin password
-              </button>
-              <button type="button" className={`btn sm ${mode === 'key' ? 'primary' : 'ghost'}`} onClick={() => switchMode('key')}>
-                I have a PQC key
-              </button>
-            </div>
-
-            {mode === 'password' && (
               <form onSubmit={submitPassword}>
-                <label className="field">
-                  <span>Super Admin username</span>
-                  <input type="text" value={username} autoComplete="username" spellCheck={false} placeholder="e.g. QirovaTech@admin" onChange={(e) => setUsername(e.target.value)} />
-                </label>
-                <label className="field">
-                  <span>Password</span>
-                  <div className="row">
+                  <label className="field">
+                    <span>Super Admin Username / Email</span>
                     <input
-                      style={{ flex: 1 }} type={showPw ? 'text' : 'password'} value={password}
-                      autoComplete="current-password" onChange={(e) => setPassword(e.target.value)}
+                      type="text"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      placeholder="QirovaTech@admin"
+                      autoComplete="username"
+                      required
                     />
-                    <button type="button" className="btn ghost sm" onClick={() => setShowPw((s) => !s)}>{showPw ? 'Hide' : 'Show'}</button>
-                  </div>
-                </label>
-                <p className="small muted">
-                  The gateway verifies these credentials and mints a fresh Super Admin PQC key
-                  (<span className="mono">qirova_v1.S.…</span>), returned once. Wrong credentials get a generic
-                  “Invalid credentials”; repeated failures are rate-limited (429).
-                </p>
-                <button type="submit" className="btn primary" style={{ width: '100%', padding: '11px 16px' }} disabled={busy || !username.trim() || !password}>
-                  {busy ? <span className="spinner" /> : 'Sign in & generate key'}
-                </button>
+                  </label>
+                  <label className="field">
+                    <span>Password</span>
+                    <div className="row" style={{ gap: 6 }}>
+                      <input
+                        type={showPw ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter password"
+                        autoComplete="current-password"
+                        required
+                      />
+                      <button type="button" className="btn sm" onClick={() => setShowPw((v) => !v)}>{showPw ? 'Hide' : 'Show'}</button>
+                    </div>
+                  </label>
+                  <button className="btn primary" style={{ width: '100%', padding: '10px 16px', marginTop: 4 }} disabled={busySuper || !username.trim() || !password}>
+                    {busySuper ? 'Signing in…' : 'Sign in as Super Admin'}
+                  </button>
               </form>
-            )}
-
-            {mode === 'key' && (
-        <form onSubmit={submit}>
-          <label className="field">
-            <span>PQC key string *</span>
-            <textarea
-              className="code" rows={4} value={key} spellCheck={false}
-              placeholder="qirova_v1.S.… or qirova_v1.C.… or qirova_v1.D.…"
-              onChange={(e) => setKey(e.target.value)}
-            />
-          </label>
-
-          {key.trim() && (
-            <div className="row wrap mb">
-              {parsed ? (
-                <>
-                  <span className={`badge ${TIER_BADGE[parsed.tier]}`}>{tierLabel(parsed.tier)}</span>
-                  {parsed.companyId && <span className="badge mono">company: {parsed.companyId.slice(0, 18)}{parsed.companyId.length > 18 ? '…' : ''}</span>}
-                  {parsed.keyId && <span className="badge mono">key: {parsed.keyId.slice(0, 18)}{parsed.keyId.length > 18 ? '…' : ''}</span>}
-                </>
-              ) : (
-                <span className="badge warn">Format not recognised — the gateway will be the judge. Expected <span className="mono">qirova_v1.&lt;S|C|D&gt;.…</span> (8 segments).</span>
-              )}
             </div>
           )}
 
-          <label className="field">
-            <span>Key tier {parsed ? <span className="hint muted">— auto-detected {tierOverride === 'auto' ? '' : '(override active)'}</span> : ''}</span>
-            <select value={tierOverride} onChange={(e) => setTierOverride(e.target.value)}>
-              <option value="auto">Auto-detect from key {parsed ? `(${tierLabel(parsed.tier)})` : ''}</option>
-              <option value="SUPER_ADMIN">Super Admin</option>
-              <option value="COMPANY_ADMIN">Company Admin</option>
-              <option value="DEVELOPER">Developer</option>
-            </select>
-          </label>
+          {showCompany && (
+            <div className="login-card" style={{ width: '100%' }}>
+              <div className="row spread mb">
+                <span className="badge cyan">Company Admin / Developer</span>
+                <a className="small muted" href="/company-admin.html">/company-admin.html</a>
+              </div>
+              <h2 style={{ margin: '0 0 6px', fontSize: 20 }}>
+                Company <span className="grad-text">PQC Key Login</span>
+              </h2>
+              <p className="muted small" style={{ marginTop: 0 }}>
+                Paste your Company Admin key (<code className="mono">qirova_v1.C...</code>) or Developer key (<code className="mono">qirova_v1.D...</code>) to open the Company Console.
+              </p>
 
-          {/* Connection settings are shared below both login modes. */}
+              {companyError && <ErrorBox error={companyError} />}
 
-          <button type="submit" className="btn primary" style={{ width: '100%', padding: '11px 16px' }} disabled={busy || !key.trim()}>
-            {busy ? <span className="spinner" /> : 'Sign in with PQC key'}
-          </button>
-        </form>
-            )}
-          </>
-        )}
+              <form onSubmit={submitCompanyKey}>
+                <label className="field">
+                  <span>Company / Developer PQC API Key</span>
+                  <textarea
+                    className="code"
+                    rows={4}
+                    value={key}
+                    onChange={(e) => setKey(e.target.value)}
+                    placeholder="qirova_v1.C.<company_id>.<key_id>.<ml_dsa_sig>"
+                    required
+                  />
+                </label>
 
-        <button type="button" className="btn ghost sm mb mt" onClick={() => setShowAdvanced((s) => !s)}>
-          {showAdvanced ? 'Hide' : 'Show'} connection settings
-        </button>
-        {showAdvanced && (
-          <div className="alert info mb">
-            <label className="field" style={{ marginBottom: 6 }}>
-              <span>Backend base URL (blank = same-origin Vite proxy → http://192.168.1.43:8000)</span>
-              <input type="url" value={base} placeholder="http://192.168.1.43:8000" onChange={(e) => setBase(e.target.value)} />
-            </label>
-            <div className="small muted mb">
-              Direct cross-origin calls are rejected by this gateway (auth runs before CORS), so the
-              same-origin proxy is strongly recommended. <button type="button" className="btn sm" onClick={onBaseApply}>Apply &amp; re-check</button>
+                {parsed?.tier && (
+                  <div className="row wrap mb" style={{ gap: 6 }}>
+                    <span className={`badge ${TIER_BADGE[parsed.tier]}`}>{tierLabel(parsed.tier)}</span>
+                    {parsed.companyId && <span className="badge mono">company: {parsed.companyId.slice(0, 12)}…</span>}
+                    {parsed.keyId && <span className="badge mono">key: {parsed.keyId.slice(0, 12)}…</span>}
+                  </div>
+                )}
+
+                <button className="btn primary" style={{ width: '100%', padding: '10px 16px', marginTop: 4 }} disabled={busyCompany || !key.trim()}>
+                  {busyCompany ? 'Verifying key…' : 'Sign in to Company Console'}
+                </button>
+              </form>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
-        <p className="small muted mt">
-          The key is verified against the gateway and kept only in this tab&apos;s session storage.
-          Super Admins: use the password tab — the gateway generates your key at login (shown once).
-          That same key also works in the VS Code extension (QIROVA Settings → API Keys).
-          Otherwise, a Super Admin issues Company keys (<span className="mono">POST /api/v1/admin/companies/…/keys</span>);
-          a Company Admin issues Developer keys. Keys are shown once at issuance — store them safely.
-          <br /><br />
-          <strong>Note:</strong> The default Super Admin username is <span className="mono">QirovaTech@admin</span> (configurable via <span className="mono">ECDAT_SUPER_ADMIN_USERNAME</span> env var).
-        </p>
+        <div className="mt">
+          <button type="button" className="btn ghost sm" onClick={() => setShowAdvanced((v) => !v)}>
+            {showAdvanced ? 'Hide connection settings' : 'Show connection settings'}
+          </button>
+          {showAdvanced && (
+            <div className="card mt">
+              <label className="field">
+                <span>Backend base URL (blank = same-origin Vite proxy → http://127.0.0.1:8000)</span>
+                <input type="url" value={base} placeholder="http://127.0.0.1:8000" onChange={(e) => setBase(e.target.value)} />
+              </label>
+              <label className="field">
+                <span>Role override (only for non-standard key prefixes)</span>
+                <select value={tierOverride} onChange={(e) => setTierOverride(e.target.value)}>
+                  <option value="auto">Auto-detect from key</option>
+                  <option value="SUPER_ADMIN">Super Admin</option>
+                  <option value="COMPANY_ADMIN">Company Admin</option>
+                  <option value="DEVELOPER">Developer</option>
+                </select>
+              </label>
+              <button type="button" className="btn sm" onClick={onBaseApply}>Apply &amp; re-check gateway</button>
+            </div>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -11,43 +11,43 @@ import { FindingsView } from './Scans';
 export const SECTION_META: Record<string, { title: string; sub: string }> = {
   risk: {
     title: 'Risk & quantum scoring',
-    sub: 'QARS (Model 25), portfolio risk, temporal forecasts, Monte Carlo Q-Day (Model 26), GNN risk (Model 19), HNDL/Mosca economics, attack costs, the PQC matrix and QSCRS.',
+    sub: 'Portfolio risk, temporal forecasts, Q-Day simulations, and PQC readiness scoring.',
   },
   quantum: {
     title: 'Quantum economics',
-    sub: 'Attack costs, PQC replacement matrix, QSCRS, temporal-risk prediction/retraining, migration-cost modelling (Model 28) and Mosca/HNDL batch scoring.',
+    sub: 'Attack cost estimates, PQC replacement matrix, migration cost modeling, and HNDL/Mosca scoring.',
   },
   'knowledge-llm': {
     title: 'Knowledge, RAG & LLM',
-    sub: 'CDKG knowledge graph (12), RAG search (13), hybrid/vector retrieval (14/15), source trust (17), temporal KG (18), vuln intel (22), crypto-API KB (21), compliance KB (24), DeepSeek generation (08) and conversational AI chat (07–11).',
+    sub: 'Knowledge graph queries, semantic search, vulnerability intelligence, and AI chat.',
   },
   compliance: {
     title: 'Compliance',
-    sub: 'CERT-In and DPDP checks (India), DST roadmap/status, and per-scan compliance reports — the same checks the IDE surfaces.',
+    sub: 'CERT-In, DPDP, and DST compliance checks and per-scan compliance reports.',
   },
   remediation: {
     title: 'Remediation',
-    sub: 'Generate PQC remediation diffs, evaluate and manage remediation rules (target family → recommended replacement), and build migration roadmaps with Gantt timelines.',
+    sub: 'PQC remediation diffs, migration rules, and migration roadmaps.',
   },
   'redteam-security': {
     title: 'Red team & security',
-    sub: 'AI red-team campaigns (Model 29), robustness detection (05), trapdoor IOC scan (23), quantum hardware status/estimate/run, and the red-team timeline.',
+    sub: 'AI red-team campaigns, robustness detection, trapdoor IOC scans, and quantum hardware runs.',
   },
   'pipeline-scans': {
     title: 'Pipeline & scan store',
-    sub: 'Sequential 29-model audit and ScanStore history/exports (also available as bespoke pages under Scans & pipeline).',
+    sub: 'Full audit pipeline and scan history exports.',
   },
   scans: {
-    title: 'Scan lifecycle (compat)',
-    sub: 'V3 scan lifecycle endpoints: create, status, findings, CBOM, risk, compliance, migration and report generation.',
+    title: 'Scan lifecycle',
+    sub: 'Create and inspect scans, findings, risk, compliance, migration, and reports.',
   },
   classify: {
     title: 'Classification',
-    sub: 'CryptoClassLLM classification (04) and misuse detection (06).',
+    sub: 'Cryptographic algorithm classification and misuse detection.',
   },
   system: {
     title: 'System',
-    sub: 'Health probes, resource telemetry, confidence calibration (Model 28), VRAM eviction and model inventory.',
+    sub: 'Service health, resource telemetry, and model inventory.',
   },
 };
 
@@ -137,7 +137,7 @@ function ChatCard() {
 
   return (
     <Card className="mb">
-      <SectionTitle title="AI chat (Models 07–11)" sub="POST /api/v1/ai/chat — non-streaming turn-based chat; the raw schema form below exposes stream=true" />
+      <SectionTitle title="AI chat (Models 07–11)" sub="Non-streaming turn-based chat" />
       <div className="form-grid">
         <SelectField label="Model" value={model} onChange={setModel} options={['deepseek_coder', 'deepseek_v4_flash']} />
         <NumberField label="Temperature" value={temperature} onChange={setTemperature} />
@@ -163,10 +163,36 @@ function ChatCard() {
 
 function HardwareStatusCard() {
   const status = useAsync(() => api.get('/api/v1/redteam/hardware/status'), []);
+  const m = ((status.data as any)?.metadata || status.data || {}) as any;
+  const backends: any[] = Array.isArray(m.backends) ? m.backends : [];
+
   return (
     <Card className="mb">
-      <SectionTitle title="Quantum hardware status" sub="GET /api/v1/redteam/hardware/status — IBM QPU availability before estimating/running" action={<button className="btn sm" onClick={status.reload}>Refresh</button>} />
-      {status.loading ? <Loading /> : status.error ? <ErrorBox error={status.error} onRetry={status.reload} /> : status.data ? <JsonView data={status.data} /> : null}
+      <SectionTitle title="Quantum hardware status" sub="IBM QPU availability, access gate & active pricing" action={<button className="btn sm" onClick={status.reload}>Refresh</button>} />
+      {status.loading ? <Loading /> : status.error ? <ErrorBox error={status.error} onRetry={status.reload} /> : status.data ? (
+        <div>
+          <div className="grid cols-4 mb">
+            <div style={{ padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+              <div className="stat-label">IBM Token</div>
+              <div className="mt"><span className={`badge ${m.token_configured ? 'ok' : 'warn'}`}>{m.token_configured ? `Configured (${m.token_source || 'gateway'})` : 'Not Set / Admin-Gated'}</span></div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+              <div className="stat-label">Hardware Access Gate</div>
+              <div className="mt"><span className={`badge ${m.can_run_hardware ? 'ok' : 'warn'}`}>{m.can_run_hardware ? 'Authorized' : m.caller_tier === 'super_admin' ? 'Grant-Only (Super Admin)' : 'Restricted'}</span></div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+              <div className="stat-label">Discovered QPUs</div>
+              <div className="stat-value" style={{ fontSize: 20, color: '#00d3f2' }}>{backends.length}</div>
+            </div>
+            <div style={{ padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+              <div className="stat-label">QPU Rate / Max Job</div>
+              <div className="stat-value" style={{ fontSize: 18 }}>${m.rate_per_minute_usd ?? 96}/m · ${m.max_job_usd ?? 600}</div>
+            </div>
+          </div>
+          {m.note && <div className="alert info small mb">{String(m.note)}</div>}
+          {m.access_reason && <div className="small muted">{String(m.access_reason)}</div>}
+        </div>
+      ) : null}
     </Card>
   );
 }

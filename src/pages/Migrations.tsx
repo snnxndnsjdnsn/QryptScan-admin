@@ -6,6 +6,7 @@ import {
   TextField, SelectField, EndpointRunner, useAsync, useToast, StatusBadge,
 } from '../components/ui';
 import { endpointById } from '../api/endpoints';
+import { DonutChart } from '../components/charts';
 
 const byId = (id: string) => endpointById(id)!;
 
@@ -96,23 +97,34 @@ function CompanyMigrations() {
 
   return (
     <div>
-      <PageHeader title="Migrations" sub="Your company's PQC migration configs: create, edit, delete and execute. Developers execute against their own workspace via POST /api/v1/developers/migration/execute (see My profile & keys)." />
+      <PageHeader title="Migrations" sub="Your company's PQC migration configs: create, edit, delete and execute." />
       <Card className="mb">
-        <SectionTitle title="Migration configs" sub="GET /api/v1/companies/migrations" />
+        <SectionTitle title="Migration configs" sub="Saved post-quantum migration configurations" />
         {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : (
-          <DataTable rows={rows} columns={['name', 'status', 'created_at', 'id']} onRow={(r) => setSelected(r)} actions={(r) => (
-            <button className="btn sm primary" onClick={() => execute(r.id)}>Execute</button>
-          )} />
+          <>
+            {rows.length > 0 && (() => {
+              const counts: Record<string, number> = {};
+              for (const r of rows) counts[r.status || 'configured'] = (counts[r.status || 'configured'] || 0) + 1;
+              return (
+                <div className="mb">
+                  <DonutChart slices={Object.entries(counts).map(([label, value]) => ({ label, value }))} centerLabel={String(rows.length)} centerSub="migrations" />
+                </div>
+              );
+            })()}
+            <DataTable rows={rows} columns={['name', 'status', 'created_at', 'id']} onRow={(r) => setSelected(r)} actions={(r) => (
+              <button className="btn sm primary" onClick={() => execute(r.id)}>Execute</button>
+            )} />
+          </>
         )}
       </Card>
 
       <Card className="mb">
-        <SectionTitle title="Create migration config" sub="POST /api/v1/companies/migrations" />
+        <SectionTitle title="Create migration config" sub="Define a new migration rule set" />
         <EndpointRunner endpoint={byId('POST /api/v1/companies/migrations')} />
       </Card>
 
       {selected && (
-        <Modal open title={`Migration ${selected.name || selected.id}`} sub="GET/PATCH/DELETE /api/v1/companies/migrations/{migration_id}" onClose={() => setSelected(null)} wide>
+        <Modal open title={`Migration ${selected.name || selected.id}`} sub="Inspect, update, execute or delete" onClose={() => setSelected(null)} wide>
           <div className="mb"><JsonView data={selected} /></div>
           <EndpointRunner endpoint={byId('GET /api/v1/companies/migrations/{migration_id}')} initial={{ migration_id: selected.id }} />
           <EndpointRunner endpoint={byId('PATCH /api/v1/companies/migrations/{migration_id}')} initial={{ migration_id: selected.id }} />

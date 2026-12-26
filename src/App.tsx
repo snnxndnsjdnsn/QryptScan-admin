@@ -18,7 +18,7 @@ function LandingInner() {
     window.location.replace(session.tier === 'SUPER_ADMIN' ? '/super-admin.html' : '/company-admin.html');
   }, [session]);
 
-  if (!session) return <LoginPage />;
+  if (!session) return <LoginPage consoleScope="company" />;
 
   return (
     <div className="login-wrap">

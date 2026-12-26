@@ -22,9 +22,7 @@ export default function DeveloperSelfPage() {
     <div>
       <PageHeader
         title="My profile & keys"
-        sub={session?.tier === 'DEVELOPER'
-          ? 'Your developer profile, usage, limits, feature grants and key rotation.'
-          : 'Developer-scoped view. Admin tiers must select an Acting developer (top bar) — the gateway requires ?developer_id= and returns 400 otherwise.'}
+        sub="Developer profile, usage, limits, feature grants, and key rotation."
       />
       <Tabs tabs={[
         { id: 'profile', label: 'Profile · usage · limits · features' },
@@ -50,28 +48,28 @@ function ProfileTab() {
   return (
     <div>
       <ErrorBox error={err} onRetry={() => { profile.reload(); usage.reload(); limits.reload(); features.reload(); }} />
-      <div className="grid cols-2 mb">
+      <div className="grid mb">
         <Card>
-          <SectionTitle title="Profile" sub="GET /api/v1/developers/profile" />
+          <SectionTitle title="Profile" sub="Developer account details" />
           {profile.loading ? <Loading /> : profile.data ? <JsonView data={profile.data} /> : <div className="muted">No data</div>}
         </Card>
         <Card>
-          <SectionTitle title="Usage stats" sub="GET /api/v1/developers/usage" />
+          <SectionTitle title="Usage stats" sub="Request & token consumption" />
           {usage.loading ? <Loading /> : usage.data ? <JsonView data={usage.data} /> : <div className="muted">No data</div>}
         </Card>
       </div>
-      <div className="grid cols-2 mb">
+      <div className="grid mb">
         <Card>
-          <SectionTitle title="Limits" sub="GET /api/v1/developers/limits" />
+          <SectionTitle title="Limits" sub="Rate, token & hardware ceilings" />
           {limits.loading ? <Loading /> : limits.data ? <JsonView data={limits.data} /> : <div className="muted">No data</div>}
         </Card>
         <Card>
-          <SectionTitle title="Enabled features" sub="GET /api/v1/developers/features" />
+          <SectionTitle title="Enabled features" sub="Granted capabilities" />
           {features.loading ? <Loading /> : features.data ? <JsonView data={features.data} /> : <div className="muted">No data</div>}
         </Card>
       </div>
       <Card>
-        <SectionTitle title="Bug-fix history" sub="GET /api/v1/developers/bug-fixes" action={
+        <SectionTitle title="Bug-fix history" sub="Recorded cryptographic fixes" action={
           <TextField label="Limit" type="number" value={fixLimit} onChange={(v) => setFixLimit(Number(v) || 100)} />
         } />
         {fixes.loading ? <Loading /> : fixes.error ? <ErrorBox error={fixes.error} onRetry={fixes.reload} /> : fixes.data ? <JsonView data={fixes.data} /> : null}
@@ -102,25 +100,25 @@ function DevBillingTab() {
 
   return (
     <div>
-      <div className="alert info mb">Developer billing is intentionally pricing-free: usage quantities, limits and invoice statuses only — no amounts. Use <span className="mono">POST /api/v1/developer/billing/estimate-cost</span> for a read-only hypothetical estimate.</div>
-      <div className="grid cols-2 mb">
+      <div className="alert info mb">Developer billing is intentionally pricing-free: usage quantities, limits and invoice statuses only — no amounts. Use the cost estimator below for a read-only hypothetical estimate.</div>
+      <div className="grid mb">
         <Card>
-          <SectionTitle title="Current period usage" sub="GET /api/v1/developer/billing/usage" />
+          <SectionTitle title="Current period usage" sub="Active cycle consumption" />
           {usage.loading ? <Loading /> : usage.error ? <ErrorBox error={usage.error} onRetry={usage.reload} /> : usage.data ? <JsonView data={usage.data} /> : null}
         </Card>
         <Card>
-          <SectionTitle title="Usage limits" sub="GET /api/v1/developer/billing/limits" />
+          <SectionTitle title="Usage limits" sub="Configured ceilings for your key" />
           {limits.loading ? <Loading /> : limits.error ? <ErrorBox error={limits.error} onRetry={limits.reload} /> : limits.data ? <JsonView data={limits.data} /> : null}
         </Card>
       </div>
       <Card className="mb">
-        <SectionTitle title="Usage history" sub="GET /api/v1/developer/billing/usage/history" action={
+        <SectionTitle title="Usage history" sub="Historical consumption breakdown" action={
           <div className="row">{[7, 30, 90].map((d) => <button key={d} className={`btn sm ${days === d ? 'primary' : ''}`} onClick={() => setDays(d)}>{d} days</button>)}</div>
         } />
         {history.loading ? <Loading /> : history.error ? <ErrorBox error={history.error} onRetry={history.reload} /> : history.data ? <JsonView data={history.data} /> : null}
       </Card>
       <Card className="mb">
-        <SectionTitle title="Company invoices (status only)" sub="GET /api/v1/developer/billing/invoices" action={
+        <SectionTitle title="Company invoices (status only)" sub="Invoice billing periods & current statuses" action={
           <TextField label="Status filter" value={invStatus} onChange={setInvStatus} placeholder="paid, sent…" />
         } />
         {invoices.loading ? <Loading /> : invoices.error ? <ErrorBox error={invoices.error} onRetry={invoices.reload} /> : (
@@ -131,13 +129,13 @@ function DevBillingTab() {
         )}
         {selectedInvoice && (
           <div className="mt">
-            <SectionTitle title="Invoice status" sub={`GET /api/v1/developer/billing/invoices/${selectedInvoice.id}`} action={<button className="btn sm ghost" onClick={() => setSelectedInvoice(null)}>Close</button>} />
+            <SectionTitle title="Invoice status" sub="Billing period & status details" action={<button className="btn sm ghost" onClick={() => setSelectedInvoice(null)}>Close</button>} />
             <JsonView data={selectedInvoice} />
           </div>
         )}
       </Card>
       <Card>
-        <SectionTitle title="Estimate cost (read-only)" sub="POST /api/v1/developer/billing/estimate-cost — { metric, quantity }" />
+        <SectionTitle title="Estimate cost (read-only)" sub="Run a hypothetical cost estimate for a metric and quantity" />
         <EndpointRunner endpoint={byId('POST /api/v1/developer/billing/estimate-cost')} />
       </Card>
     </div>
@@ -161,13 +159,13 @@ function KeysTab() {
   return (
     <div>
       <Card className="mb">
-        <SectionTitle title="Rotate my key" sub="POST /api/v1/developers/key/rotate" />
+        <SectionTitle title="Rotate my key" sub="Generate a new developer API key" />
         <p className="muted">Request a fresh developer key. If the gateway returns new key material, copy it immediately — it is shown only once. Then sign back in with the new key.</p>
         <button className="btn primary" disabled={busy} onClick={rotate}>{busy ? <span className="spinner" /> : 'Request key rotation'}</button>
         {rotateResult && <div className="mt"><JsonView data={rotateResult} title="Rotation response" /></div>}
       </Card>
       <Card>
-        <SectionTitle title="Execute migration in my workspace" sub="POST /api/v1/developers/migration/execute — { migration_id, input_params }" />
+        <SectionTitle title="Execute migration in my workspace" sub="Run a configured migration with input parameters" />
         <EndpointRunner endpoint={byId('POST /api/v1/developers/migration/execute')} />
       </Card>
     </div>

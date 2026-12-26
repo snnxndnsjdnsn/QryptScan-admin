@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useAuth, tierLabel } from '../auth/session';
-import { api, maskKey } from '../api/client';
-import { ErrorBoundary } from '../components/ErrorBoundary';
+import { api } from '../api/client';
 import type { NavItem } from './nav';
 
 export type ConsoleVariant = 'super' | 'company';
@@ -209,22 +208,13 @@ export function DashboardShell({ variant, navItems, crossLink, modeBadge, render
             </div>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          <div className="row mb" style={{ marginBottom: 6, flexWrap: 'wrap' }}>
-            <span className={`badge ${session.tier === 'SUPER_ADMIN' ? 'purple' : session.tier === 'COMPANY_ADMIN' ? 'primary' : 'cyan'}`}>
-              {tierLabel(session.tier)}
-            </span>
-            <span className={`badge ${isSuper ? 'purple' : 'cyan'}`}>{isSuper ? 'PLATFORM CONSOLE' : 'COMPANY CONSOLE'}</span>
-          </div>
-          {session.companyId && <div className="mono" title={session.companyId}>company {maskKey(session.companyId, 10, 4)}</div>}
-          {session.keyId && <div className="mono" title={session.keyId}>key {maskKey(session.keyId, 10, 4)}</div>}
-          {crossLink && (
-            <a className="btn sm mt" style={{ display: 'inline-flex', width: '100%', marginTop: 10, color: '#fff', borderColor: 'rgba(255,255,255,.35)', background: 'rgba(255,255,255,.06)' }} href={crossLink.href}>
+        {crossLink && (
+          <div className="sidebar-foot">
+            <a className="btn sm" style={{ display: 'inline-flex', width: '100%', color: '#fff', borderColor: 'rgba(255,255,255,.35)', background: 'rgba(255,255,255,.06)' }} href={crossLink.href}>
               {crossLink.label}
             </a>
-          )}
-          <button className="btn sm ghost mt" style={{ color: '#fff', borderColor: 'rgba(255,255,255,.3)', marginTop: 8 }} onClick={logout}>Sign out</button>
-        </div>
+          </div>
+        )}
       </aside>
 
       <div className="main">
@@ -232,19 +222,12 @@ export function DashboardShell({ variant, navItems, crossLink, modeBadge, render
           <h1>{current?.label || 'Overview'}</h1>
           {modeBadge && <span className="badge warn">{modeBadge}</span>}
           <span className="grow" />
-          <ActingCompanyPicker />
-          <ActingDeveloperPicker />
-          <HealthDot />
           <ThemeToggle />
           <button className="btn sm ghost" onClick={logout}>Sign out</button>
         </header>
-        <main className="content">
-          <ErrorBoundary label={current?.label || 'dashboard page'}>
-            {renderPage(effectiveRoute)}
-          </ErrorBoundary>
-        </main>
+        <main className="content">{renderPage(effectiveRoute)}</main>
         <footer className="small muted" style={{ padding: '0 22px 18px', textAlign: 'center' }}>
-          QIROVA {isSuper ? 'Super Admin' : 'Company Admin'} Console · Quantum Intelligence for Resilient Operations, Vulnerability &amp; Assurance · Gateway authenticated by PQC key (X-API-Key)
+          QIROVA {isSuper ? 'Super Admin' : 'Company Admin'} Console · Quantum Intelligence for Resilient Operations, Vulnerability &amp; Assurance
         </footer>
       </div>
     </div>

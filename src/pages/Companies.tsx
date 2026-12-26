@@ -30,25 +30,22 @@ export default function CompaniesPage() {
   const [cName, setCName] = useState('');
   const [cDisplay, setCDisplay] = useState('');
   const [cEmail, setCEmail] = useState('');
-  const [cPlan, setCPlan] = useState('standard');
-  const [cSettings, setCSettings] = useState('{}');
-  const [cExpires, setCExpires] = useState<any>('');
-
-  const [settingsError, setSettingsError] = useState<string | null>(null);
-
-  const validateSettings = (value: string): string | null => {
-    if (!value.trim()) return null;
-    try { JSON.parse(value); return null; } catch { return 'Settings must be valid JSON (e.g. {} or {"key":"value"})'; }
-  };
+  const [cPlan, setCPlan] = useState('enterprise');
+  const [cHwEnabled, setCHwEnabled] = useState(true);
+  const [cRedteam, setCRedteam] = useState(true);
+  const [cMigrate, setCMigrate] = useState(true);
+  const [cNistStrict, setCNistStrict] = useState(true);
+  const [cExpires, setCExpires] = useState<any>('365');
 
   const createCompany = async () => {
     setBusy(true);
-    setSettingsError(null);
     try {
-      const err = validateSettings(cSettings);
-      if (err) { setSettingsError(err); setBusy(false); return; }
-      let settings: any = {};
-      try { settings = JSON.parse(cSettings || '{}'); } catch { throw new Error('Settings must be valid JSON'); }
+      const settings: any = {
+        quantum_hardware_enabled: cHwEnabled,
+        allow_redteam: cRedteam,
+        allow_migration: cMigrate,
+        nist_pqc_strict: cNistStrict,
+      };
       const body: any = { name: cName, display_name: cDisplay || undefined, billing_email: cEmail || undefined, plan: cPlan, settings };
       if (cExpires !== '') body.expires_in_days = Number(cExpires);
       const res: any = await api.post('/api/v1/admin/companies', body);
@@ -132,8 +129,15 @@ export default function CompaniesPage() {
           <SelectField label="Plan" value={cPlan} onChange={setCPlan} options={PLANS} />
           <TextField label="Expires in (days)" type="number" value={cExpires} onChange={setCExpires} />
         </div>
-        <JsonField label="Settings" rows={3} value={cSettings} onChange={setCSettings} />
-        {settingsError && <div className="alert error mb">{settingsError}</div>}
+        <div className="mb" style={{ padding: 12, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--border)' }}>
+          <div className="small muted mb" style={{ fontWeight: 600 }}>Company Feature Policies</div>
+          <div className="form-grid">
+            <BoolField label="Enable Quantum Hardware (IBM QPU)" value={cHwEnabled} onChange={setCHwEnabled} />
+            <BoolField label="Allow Quantum Red-Team" value={cRedteam} onChange={setCRedteam} />
+            <BoolField label="Allow PQC Migration" value={cMigrate} onChange={setCMigrate} />
+            <BoolField label="Enforce NIST FIPS 203/204" value={cNistStrict} onChange={setCNistStrict} />
+          </div>
+        </div>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button className="btn" onClick={() => setCreateOpen(false)}>Cancel</button>
           <button className="btn primary" disabled={busy || !cName} onClick={createCompany}>{busy ? <span className="spinner" /> : 'Create company'}</button>

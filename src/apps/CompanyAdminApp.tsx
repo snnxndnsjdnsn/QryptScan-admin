@@ -26,7 +26,7 @@ import SettingsPage from '../pages/Settings';
  */
 function CompanyAdminGate({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  if (!session) return <LoginPage />;
+  if (!session || session.tier === 'SUPER_ADMIN') return <LoginPage consoleScope="company" />;
   return <>{children}</>;
 }
 
