@@ -315,3 +315,83 @@ export function toBars(data: unknown, maxItems = 18): BarDatum[] {
   }
   return [];
 }
+
+export function Donut({ data, size = 180, centerLabel, centerValue }: {
+  data: DonutSlice[]; size?: number; thickness?: number;
+  centerLabel?: string; centerValue?: string | number;
+}) {
+  return (
+    <DonutChart
+      slices={data}
+      size={size}
+      centerLabel={centerValue !== undefined ? String(centerValue) : undefined}
+      centerSub={centerLabel}
+    />
+  );
+}
+
+export interface TreemapNode { label: string; value: number; color?: string }
+
+/** Simple squarified-ish treemap: slices one axis recursively (no deps). */
+export function Treemap({ data, height = 260 }: { data: TreemapNode[]; height?: number }) {
+  const total = data.reduce((s, d) => s + d.value, 0);
+  if (!total) return <div className="empty">No data</div>;
+  const sorted = [...data].sort((a, b) => b.value - a.value);
+
+  const layout = (items: TreemapNode[], x: number, y: number, w: number, h: number): { x: number; y: number; w: number; h: number; node: TreemapNode }[] => {
+    if (items.length === 0) return [];
+    if (items.length === 1) return [{ x, y, w, h, node: items[0] }];
+    const sum = items.reduce((s, d) => s + d.value, 0);
+    const vertical = w >= h;
+    let acc = 0;
+    let split = 1;
+    for (let i = 0; i < items.length; i++) {
+      acc += items[i].value;
+      if (acc >= sum / 2) { split = i + 1; break; }
+    }
+    if (split === 0) split = 1;
+    if (split === items.length) split = items.length - 1;
+    const first = items.slice(0, split);
+    const second = items.slice(split);
+    const firstFrac = first.reduce((s, d) => s + d.value, 0) / sum;
+    if (vertical) {
+      const w1 = w * firstFrac;
+      return [...layout(first, x, y, w1, h), ...layout(second, x + w1, y, w - w1, h)];
+    }
+    const h1 = h * firstFrac;
+    return [...layout(first, x, y, w, h1), ...layout(second, x, y + h1, w, h - h1)];
+  };
+
+  const rects = layout(sorted, 0, 0, 100, 100);
+  const palette = ['#615fff', '#863bff', '#00b8db', '#16a34a', '#f59e0b', '#dc2626', '#2563eb', '#0d9488', '#c026d3', '#65a30d'];
+  return (
+    <div>
+      <svg viewBox="0 0 100 100" width="100%" height={height} preserveAspectRatio="none" role="img" aria-label="crypto asset treemap">
+        {rects.map((r, i) => (
+          <g key={i}>
+            <rect
+              x={r.x + 0.4} y={r.y + 0.4} width={Math.max(r.w - 0.8, 0)} height={Math.max(r.h - 0.8, 0)}
+              rx={1} fill={r.node.color || palette[i % palette.length]} opacity={0.88}
+            >
+              <title>{`${r.node.label}: ${r.node.value} (${Math.round((r.node.value / total) * 100)}%)`}</title>
+            </rect>
+            {r.w > 12 && r.h > 9 && (
+              <text x={r.x + r.w / 2} y={r.y + r.h / 2} textAnchor="middle" dominantBaseline="middle"
+                style={{ fontSize: Math.min(r.w, r.h) / 4.5, fill: '#fff', fontWeight: 650, pointerEvents: 'none' }}>
+                {r.node.label}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+      <div className="row wrap mt small muted" style={{ gap: 12 }}>
+        {sorted.slice(0, 10).map((d, i) => (
+          <span key={i} className="row" style={{ gap: 5 }}>
+            <span style={{ width: 9, height: 9, borderRadius: 2, background: d.color || palette[i % palette.length] }} />
+            {d.label} · {d.value}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
